@@ -1,0 +1,78 @@
+package com.badmintonclips.worker
+
+import com.badmintonclips.domain.CacheStorage
+import com.badmintonclips.domain.CachedPredictions
+import com.badmintonclips.domain.ClipProgress
+import com.badmintonclips.domain.FrameExtractor
+import com.badmintonclips.domain.PredictedFrameInfo
+import com.badmintonclips.domain.PredictionCache
+import com.badmintonclips.domain.PredictionClassifier
+import com.badmintonclips.domain.ResumePlanner
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.yield
+
+/**
+ * 流水线编排：分块 → 抽帧 → 推理 → 缓存，支持断点续跑与取消。
+ * 所有外部依赖通过接口注入（§9.5），可用 Fake 驱动完整状态机。
+ */
+class ClipEngine(
+    private val frameExtractor: FrameExtractor,
+    private val classifier: PredictionClassifier,
+    cacheStorage: CacheStorage,
+) {
+    private val cache = PredictionCache(cacheStorage)
+
+    fun clearCache(key: String) = cache.clear(key)
+    private val _progress = MutableStateFlow<ClipProgress>(ClipProgress.Idle)
+    val progress: StateFlow<ClipProgress> = _progress.asStateFlow()
+
+    private var canceled = false
+
+    fun cancel() {
+        canceled = true
+        _progress.value = ClipProgress.Canceled
+    }
+
+    suspend fun run(videoPath: String, durationSeconds: Double, fps: Int = 6): List<PredictedFrameInfo> {
+        canceled = false
+        val cached = cache.load(videoPath)
+        val plan = ResumePlanner.plan(durationSeconds, cached)
+        val result = mutableListOf<PredictedFrameInfo>()
+        result.addAll(plan.reusedPredictions)
+
+        plan.chunks.forEach { chunk ->
+            if (canceled) return result
+            if (chunk.index !in plan.pendingChunkIndices) return@forEach
+
+            _progress.value = ClipProgress.Extracting(chunk.index, plan.chunks.size)
+            yield()
+            val frames = frameExtractor.extract(chunk, fps)
+
+            frames.forEachIndexed { index, frame ->
+                if (canceled) return result
+                _progress.value = ClipProgress.Inferencing(chunk.index, plan.chunks.size, index)
+                yield()
+                result.add(
+                    PredictedFrameInfo(
+                        actionType = classifier.classify(frame.filePath),
+                        seconds = frame.timestampSeconds,
+                    )
+                )
+            }
+
+            cache.save(videoPath, result, cached.completedChunkIndicesOrEmpty() + chunk.index)
+        }
+
+        _progress.value = if (canceled) {
+            ClipProgress.Canceled
+        } else {
+            ClipProgress.Done(result.size)
+        }
+        return result
+    }
+
+    private fun CachedPredictions?.completedChunkIndicesOrEmpty(): Set<Int> =
+        this?.completedChunkIndices ?: emptySet()
+}

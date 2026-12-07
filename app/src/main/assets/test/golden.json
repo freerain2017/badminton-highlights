@@ -1,0 +1,40 @@
+{
+  "model": "badminton_singles",
+  "names": {
+    "0": "pickball",
+    "1": "playball",
+    "2": "transition"
+  },
+  "input_size": 640,
+  "num_threads": 1,
+  "vulkan": false,
+  "cases": [
+    {
+      "name": "landscape_1920x1080",
+      "image": "landscape_1920x1080.png",
+      "probabilities": [
+        0.6729094982147217,
+        0.3233325183391571,
+        0.0037579850759357214
+      ]
+    },
+    {
+      "name": "portrait_1080x1920",
+      "image": "portrait_1080x1920.png",
+      "probabilities": [
+        0.9999337196350098,
+        6.625325477216393e-05,
+        1.195226140282557e-08
+      ]
+    },
+    {
+      "name": "square_640x640",
+      "image": "square_640x640.png",
+      "probabilities": [
+        0.8637412786483765,
+        0.13484740257263184,
+        0.0014112221542745829
+      ]
+    }
+  ]
+}

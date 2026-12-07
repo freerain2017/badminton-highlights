@@ -1,0 +1,50 @@
+package com.badmintonclips.data
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.badmintonclips.domain.VideoChunk
+import com.google.common.truth.Truth.assertThat
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/**
+ * 真实 MediaCodec 抽帧集成测试：用 3 秒测试视频验证能产出 JPEG 帧。
+ * 不可用 Fake 替代（§9.6 导出/集成类）。
+ */
+@RunWith(AndroidJUnit4::class)
+class FfmpegFrameExtractorTest {
+
+    private lateinit var context: Context
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+    }
+
+    @Test
+    fun ffmpegKitExtractsJpegFramesFromRealVideo() {
+        val videoFile = copyAsset("test/video/sample_3s.mp4")
+        val outputDir = File(context.cacheDir, "frames_test")
+        outputDir.deleteRecursively()
+        val extractor = MediaCodecFrameExtractor()
+
+        val frames = extractor.extract(
+            sourcePath = videoFile.absolutePath,
+            chunk = VideoChunk(0, 0.0, 3.0),
+            fps = 6,
+            outputDir = outputDir,
+        )
+
+        assertThat(frames).isNotEmpty()
+        frames.forEach { assertThat(File(it.filePath).exists()).isTrue() }
+    }
+
+    private fun copyAsset(path: String): File {
+        val out = File(context.cacheDir, path.replace('/', '_'))
+        context.assets.open(path).use { input -> out.outputStream().use { input.copyTo(it) } }
+        return out
+    }
+}

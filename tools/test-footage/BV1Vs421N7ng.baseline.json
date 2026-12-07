@@ -1,0 +1,793 @@
+{
+  "source": "huji-analysis (local copied modules, ncnn doubles model)",
+  "generatedAt": "2026-12-07T16:22:29+08:00",
+  "videoPath": "D:\\qy-workspace\\badminton-highlights\\downloads\\BV1Vs421N7ng.mp4",
+  "videoDurationSeconds": 1873.316,
+  "model": "badminton_doubles",
+  "parameters": {
+    "sampleFps": 6,
+    "windowIntervalSeconds": 2.0,
+    "windowMinPlayBallFrames": 6,
+    "reserveHeaderSeconds": 1.0,
+    "reserveTailSeconds": 1.0,
+    "minimumDurationSingleRound": 2.0,
+    "removeReplay": false
+  },
+  "actionPointCount": 11239,
+  "actionCounts": {
+    "PICK_BALL": 7986,
+    "PLAY_BALL": 3253
+  },
+  "playSegmentCount": 77,
+  "playSegments": [
+    {
+      "startSeconds": 37.667,
+      "endSeconds": 39.5
+    },
+    {
+      "startSeconds": 85.833,
+      "endSeconds": 91.667
+    },
+    {
+      "startSeconds": 100.167,
+      "endSeconds": 122.833
+    },
+    {
+      "startSeconds": 135.5,
+      "endSeconds": 144.5
+    },
+    {
+      "startSeconds": 162.5,
+      "endSeconds": 166.667
+    },
+    {
+      "startSeconds": 172.833,
+      "endSeconds": 180.333
+    },
+    {
+      "startSeconds": 190.667,
+      "endSeconds": 195.833
+    },
+    {
+      "startSeconds": 206.833,
+      "endSeconds": 213.333
+    },
+    {
+      "startSeconds": 221.0,
+      "endSeconds": 232.833
+    },
+    {
+      "startSeconds": 242.333,
+      "endSeconds": 247.333
+    },
+    {
+      "startSeconds": 267.167,
+      "endSeconds": 277.833
+    },
+    {
+      "startSeconds": 289.333,
+      "endSeconds": 293.333
+    },
+    {
+      "startSeconds": 306.833,
+      "endSeconds": 310.5
+    },
+    {
+      "startSeconds": 322.333,
+      "endSeconds": 331.667
+    },
+    {
+      "startSeconds": 345.667,
+      "endSeconds": 353.167
+    },
+    {
+      "startSeconds": 363.0,
+      "endSeconds": 364.333
+    },
+    {
+      "startSeconds": 376.5,
+      "endSeconds": 385.0
+    },
+    {
+      "startSeconds": 400.333,
+      "endSeconds": 407.0
+    },
+    {
+      "startSeconds": 455.167,
+      "endSeconds": 462.0
+    },
+    {
+      "startSeconds": 478.167,
+      "endSeconds": 486.5
+    },
+    {
+      "startSeconds": 497.0,
+      "endSeconds": 505.167
+    },
+    {
+      "startSeconds": 515.333,
+      "endSeconds": 521.667
+    },
+    {
+      "startSeconds": 529.5,
+      "endSeconds": 534.5
+    },
+    {
+      "startSeconds": 541.0,
+      "endSeconds": 543.667
+    },
+    {
+      "startSeconds": 553.5,
+      "endSeconds": 560.667
+    },
+    {
+      "startSeconds": 572.0,
+      "endSeconds": 577.167
+    },
+    {
+      "startSeconds": 593.5,
+      "endSeconds": 601.333
+    },
+    {
+      "startSeconds": 623.667,
+      "endSeconds": 636.0
+    },
+    {
+      "startSeconds": 655.833,
+      "endSeconds": 659.167
+    },
+    {
+      "startSeconds": 671.833,
+      "endSeconds": 689.167
+    },
+    {
+      "startSeconds": 700.5,
+      "endSeconds": 706.5
+    },
+    {
+      "startSeconds": 718.167,
+      "endSeconds": 725.0
+    },
+    {
+      "startSeconds": 747.667,
+      "endSeconds": 750.833
+    },
+    {
+      "startSeconds": 761.0,
+      "endSeconds": 773.0
+    },
+    {
+      "startSeconds": 796.333,
+      "endSeconds": 802.333
+    },
+    {
+      "startSeconds": 812.5,
+      "endSeconds": 816.667
+    },
+    {
+      "startSeconds": 827.167,
+      "endSeconds": 832.0
+    },
+    {
+      "startSeconds": 845.167,
+      "endSeconds": 852.0
+    },
+    {
+      "startSeconds": 867.167,
+      "endSeconds": 869.833
+    },
+    {
+      "startSeconds": 958.333,
+      "endSeconds": 961.0
+    },
+    {
+      "startSeconds": 972.167,
+      "endSeconds": 979.167
+    },
+    {
+      "startSeconds": 990.667,
+      "endSeconds": 998.167
+    },
+    {
+      "startSeconds": 1012.667,
+      "endSeconds": 1017.167
+    },
+    {
+      "startSeconds": 1024.333,
+      "endSeconds": 1038.5
+    },
+    {
+      "startSeconds": 1054.167,
+      "endSeconds": 1057.333
+    },
+    {
+      "startSeconds": 1075.0,
+      "endSeconds": 1076.833
+    },
+    {
+      "startSeconds": 1089.833,
+      "endSeconds": 1095.333
+    },
+    {
+      "startSeconds": 1110.0,
+      "endSeconds": 1117.5
+    },
+    {
+      "startSeconds": 1131.0,
+      "endSeconds": 1133.667
+    },
+    {
+      "startSeconds": 1140.167,
+      "endSeconds": 1145.0
+    },
+    {
+      "startSeconds": 1155.0,
+      "endSeconds": 1161.0
+    },
+    {
+      "startSeconds": 1170.333,
+      "endSeconds": 1175.167
+    },
+    {
+      "startSeconds": 1192.333,
+      "endSeconds": 1194.667
+    },
+    {
+      "startSeconds": 1215.0,
+      "endSeconds": 1217.167
+    },
+    {
+      "startSeconds": 1228.5,
+      "endSeconds": 1231.0
+    },
+    {
+      "startSeconds": 1240.167,
+      "endSeconds": 1247.5
+    },
+    {
+      "startSeconds": 1263.167,
+      "endSeconds": 1269.167
+    },
+    {
+      "startSeconds": 1285.333,
+      "endSeconds": 1289.167
+    },
+    {
+      "startSeconds": 1307.167,
+      "endSeconds": 1313.5
+    },
+    {
+      "startSeconds": 1355.667,
+      "endSeconds": 1369.667
+    },
+    {
+      "startSeconds": 1387.5,
+      "endSeconds": 1388.333
+    },
+    {
+      "startSeconds": 1391.0,
+      "endSeconds": 1409.333
+    },
+    {
+      "startSeconds": 1442.833,
+      "endSeconds": 1450.833
+    },
+    {
+      "startSeconds": 1474.833,
+      "endSeconds": 1485.167
+    },
+    {
+      "startSeconds": 1498.5,
+      "endSeconds": 1505.833
+    },
+    {
+      "startSeconds": 1522.167,
+      "endSeconds": 1527.333
+    },
+    {
+      "startSeconds": 1547.833,
+      "endSeconds": 1553.333
+    },
+    {
+      "startSeconds": 1570.333,
+      "endSeconds": 1581.5
+    },
+    {
+      "startSeconds": 1582.5,
+      "endSeconds": 1583.667
+    },
+    {
+      "startSeconds": 1592.833,
+      "endSeconds": 1598.667
+    },
+    {
+      "startSeconds": 1618.833,
+      "endSeconds": 1622.833
+    },
+    {
+      "startSeconds": 1640.5,
+      "endSeconds": 1643.333
+    },
+    {
+      "startSeconds": 1656.333,
+      "endSeconds": 1708.833
+    },
+    {
+      "startSeconds": 1771.5,
+      "endSeconds": 1777.333
+    },
+    {
+      "startSeconds": 1802.0,
+      "endSeconds": 1809.667
+    },
+    {
+      "startSeconds": 1833.667,
+      "endSeconds": 1838.167
+    },
+    {
+      "startSeconds": 1853.5,
+      "endSeconds": 1861.0
+    }
+  ],
+  "baselineSegmentCount": 76,
+  "baselineSegments": [
+    {
+      "index": 0,
+      "startSeconds": 36.667,
+      "endSeconds": 40.5,
+      "durationSeconds": 3.833
+    },
+    {
+      "index": 1,
+      "startSeconds": 84.833,
+      "endSeconds": 92.667,
+      "durationSeconds": 7.833
+    },
+    {
+      "index": 2,
+      "startSeconds": 99.167,
+      "endSeconds": 123.833,
+      "durationSeconds": 24.667
+    },
+    {
+      "index": 3,
+      "startSeconds": 134.5,
+      "endSeconds": 145.5,
+      "durationSeconds": 11.0
+    },
+    {
+      "index": 4,
+      "startSeconds": 161.5,
+      "endSeconds": 167.667,
+      "durationSeconds": 6.167
+    },
+    {
+      "index": 5,
+      "startSeconds": 171.833,
+      "endSeconds": 181.333,
+      "durationSeconds": 9.5
+    },
+    {
+      "index": 6,
+      "startSeconds": 189.667,
+      "endSeconds": 196.833,
+      "durationSeconds": 7.167
+    },
+    {
+      "index": 7,
+      "startSeconds": 205.833,
+      "endSeconds": 214.333,
+      "durationSeconds": 8.5
+    },
+    {
+      "index": 8,
+      "startSeconds": 220.0,
+      "endSeconds": 233.833,
+      "durationSeconds": 13.833
+    },
+    {
+      "index": 9,
+      "startSeconds": 241.333,
+      "endSeconds": 248.333,
+      "durationSeconds": 7.0
+    },
+    {
+      "index": 10,
+      "startSeconds": 266.167,
+      "endSeconds": 278.833,
+      "durationSeconds": 12.667
+    },
+    {
+      "index": 11,
+      "startSeconds": 288.333,
+      "endSeconds": 294.333,
+      "durationSeconds": 6.0
+    },
+    {
+      "index": 12,
+      "startSeconds": 305.833,
+      "endSeconds": 311.5,
+      "durationSeconds": 5.667
+    },
+    {
+      "index": 13,
+      "startSeconds": 321.333,
+      "endSeconds": 332.667,
+      "durationSeconds": 11.333
+    },
+    {
+      "index": 14,
+      "startSeconds": 344.667,
+      "endSeconds": 354.167,
+      "durationSeconds": 9.5
+    },
+    {
+      "index": 15,
+      "startSeconds": 362.0,
+      "endSeconds": 365.333,
+      "durationSeconds": 3.333
+    },
+    {
+      "index": 16,
+      "startSeconds": 375.5,
+      "endSeconds": 386.0,
+      "durationSeconds": 10.5
+    },
+    {
+      "index": 17,
+      "startSeconds": 399.333,
+      "endSeconds": 408.0,
+      "durationSeconds": 8.667
+    },
+    {
+      "index": 18,
+      "startSeconds": 454.167,
+      "endSeconds": 463.0,
+      "durationSeconds": 8.833
+    },
+    {
+      "index": 19,
+      "startSeconds": 477.167,
+      "endSeconds": 487.5,
+      "durationSeconds": 10.333
+    },
+    {
+      "index": 20,
+      "startSeconds": 496.0,
+      "endSeconds": 506.167,
+      "durationSeconds": 10.167
+    },
+    {
+      "index": 21,
+      "startSeconds": 514.333,
+      "endSeconds": 522.667,
+      "durationSeconds": 8.333
+    },
+    {
+      "index": 22,
+      "startSeconds": 528.5,
+      "endSeconds": 535.5,
+      "durationSeconds": 7.0
+    },
+    {
+      "index": 23,
+      "startSeconds": 540.0,
+      "endSeconds": 544.667,
+      "durationSeconds": 4.667
+    },
+    {
+      "index": 24,
+      "startSeconds": 552.5,
+      "endSeconds": 561.667,
+      "durationSeconds": 9.167
+    },
+    {
+      "index": 25,
+      "startSeconds": 571.0,
+      "endSeconds": 578.167,
+      "durationSeconds": 7.167
+    },
+    {
+      "index": 26,
+      "startSeconds": 592.5,
+      "endSeconds": 602.333,
+      "durationSeconds": 9.833
+    },
+    {
+      "index": 27,
+      "startSeconds": 622.667,
+      "endSeconds": 637.0,
+      "durationSeconds": 14.333
+    },
+    {
+      "index": 28,
+      "startSeconds": 654.833,
+      "endSeconds": 660.167,
+      "durationSeconds": 5.333
+    },
+    {
+      "index": 29,
+      "startSeconds": 670.833,
+      "endSeconds": 690.167,
+      "durationSeconds": 19.333
+    },
+    {
+      "index": 30,
+      "startSeconds": 699.5,
+      "endSeconds": 707.5,
+      "durationSeconds": 8.0
+    },
+    {
+      "index": 31,
+      "startSeconds": 717.167,
+      "endSeconds": 726.0,
+      "durationSeconds": 8.833
+    },
+    {
+      "index": 32,
+      "startSeconds": 746.667,
+      "endSeconds": 751.833,
+      "durationSeconds": 5.167
+    },
+    {
+      "index": 33,
+      "startSeconds": 760.0,
+      "endSeconds": 774.0,
+      "durationSeconds": 14.0
+    },
+    {
+      "index": 34,
+      "startSeconds": 795.333,
+      "endSeconds": 803.333,
+      "durationSeconds": 8.0
+    },
+    {
+      "index": 35,
+      "startSeconds": 811.5,
+      "endSeconds": 817.667,
+      "durationSeconds": 6.167
+    },
+    {
+      "index": 36,
+      "startSeconds": 826.167,
+      "endSeconds": 833.0,
+      "durationSeconds": 6.833
+    },
+    {
+      "index": 37,
+      "startSeconds": 844.167,
+      "endSeconds": 853.0,
+      "durationSeconds": 8.833
+    },
+    {
+      "index": 38,
+      "startSeconds": 866.167,
+      "endSeconds": 870.833,
+      "durationSeconds": 4.667
+    },
+    {
+      "index": 39,
+      "startSeconds": 957.333,
+      "endSeconds": 962.0,
+      "durationSeconds": 4.667
+    },
+    {
+      "index": 40,
+      "startSeconds": 971.167,
+      "endSeconds": 980.167,
+      "durationSeconds": 9.0
+    },
+    {
+      "index": 41,
+      "startSeconds": 989.667,
+      "endSeconds": 999.167,
+      "durationSeconds": 9.5
+    },
+    {
+      "index": 42,
+      "startSeconds": 1011.667,
+      "endSeconds": 1018.167,
+      "durationSeconds": 6.5
+    },
+    {
+      "index": 43,
+      "startSeconds": 1023.333,
+      "endSeconds": 1039.5,
+      "durationSeconds": 16.167
+    },
+    {
+      "index": 44,
+      "startSeconds": 1053.167,
+      "endSeconds": 1058.333,
+      "durationSeconds": 5.167
+    },
+    {
+      "index": 45,
+      "startSeconds": 1074.0,
+      "endSeconds": 1077.833,
+      "durationSeconds": 3.833
+    },
+    {
+      "index": 46,
+      "startSeconds": 1088.833,
+      "endSeconds": 1096.333,
+      "durationSeconds": 7.5
+    },
+    {
+      "index": 47,
+      "startSeconds": 1109.0,
+      "endSeconds": 1118.5,
+      "durationSeconds": 9.5
+    },
+    {
+      "index": 48,
+      "startSeconds": 1130.0,
+      "endSeconds": 1134.667,
+      "durationSeconds": 4.667
+    },
+    {
+      "index": 49,
+      "startSeconds": 1139.167,
+      "endSeconds": 1146.0,
+      "durationSeconds": 6.833
+    },
+    {
+      "index": 50,
+      "startSeconds": 1154.0,
+      "endSeconds": 1162.0,
+      "durationSeconds": 8.0
+    },
+    {
+      "index": 51,
+      "startSeconds": 1169.333,
+      "endSeconds": 1176.167,
+      "durationSeconds": 6.833
+    },
+    {
+      "index": 52,
+      "startSeconds": 1191.333,
+      "endSeconds": 1195.667,
+      "durationSeconds": 4.333
+    },
+    {
+      "index": 53,
+      "startSeconds": 1214.0,
+      "endSeconds": 1218.167,
+      "durationSeconds": 4.167
+    },
+    {
+      "index": 54,
+      "startSeconds": 1227.5,
+      "endSeconds": 1232.0,
+      "durationSeconds": 4.5
+    },
+    {
+      "index": 55,
+      "startSeconds": 1239.167,
+      "endSeconds": 1248.5,
+      "durationSeconds": 9.333
+    },
+    {
+      "index": 56,
+      "startSeconds": 1262.167,
+      "endSeconds": 1270.167,
+      "durationSeconds": 8.0
+    },
+    {
+      "index": 57,
+      "startSeconds": 1284.333,
+      "endSeconds": 1290.167,
+      "durationSeconds": 5.833
+    },
+    {
+      "index": 58,
+      "startSeconds": 1306.167,
+      "endSeconds": 1314.5,
+      "durationSeconds": 8.333
+    },
+    {
+      "index": 59,
+      "startSeconds": 1354.667,
+      "endSeconds": 1370.667,
+      "durationSeconds": 16.0
+    },
+    {
+      "index": 60,
+      "startSeconds": 1386.5,
+      "endSeconds": 1389.333,
+      "durationSeconds": 2.833
+    },
+    {
+      "index": 61,
+      "startSeconds": 1390.0,
+      "endSeconds": 1410.333,
+      "durationSeconds": 20.333
+    },
+    {
+      "index": 62,
+      "startSeconds": 1441.833,
+      "endSeconds": 1451.833,
+      "durationSeconds": 10.0
+    },
+    {
+      "index": 63,
+      "startSeconds": 1473.833,
+      "endSeconds": 1486.167,
+      "durationSeconds": 12.333
+    },
+    {
+      "index": 64,
+      "startSeconds": 1497.5,
+      "endSeconds": 1506.833,
+      "durationSeconds": 9.333
+    },
+    {
+      "index": 65,
+      "startSeconds": 1521.167,
+      "endSeconds": 1528.333,
+      "durationSeconds": 7.167
+    },
+    {
+      "index": 66,
+      "startSeconds": 1546.833,
+      "endSeconds": 1554.333,
+      "durationSeconds": 7.5
+    },
+    {
+      "index": 67,
+      "startSeconds": 1569.333,
+      "endSeconds": 1582.5,
+      "durationSeconds": 13.167
+    },
+    {
+      "index": 68,
+      "startSeconds": 1591.833,
+      "endSeconds": 1599.667,
+      "durationSeconds": 7.833
+    },
+    {
+      "index": 69,
+      "startSeconds": 1617.833,
+      "endSeconds": 1623.833,
+      "durationSeconds": 6.0
+    },
+    {
+      "index": 70,
+      "startSeconds": 1639.5,
+      "endSeconds": 1644.333,
+      "durationSeconds": 4.833
+    },
+    {
+      "index": 71,
+      "startSeconds": 1655.333,
+      "endSeconds": 1709.833,
+      "durationSeconds": 54.5
+    },
+    {
+      "index": 72,
+      "startSeconds": 1770.5,
+      "endSeconds": 1778.333,
+      "durationSeconds": 7.833
+    },
+    {
+      "index": 73,
+      "startSeconds": 1801.0,
+      "endSeconds": 1810.667,
+      "durationSeconds": 9.667
+    },
+    {
+      "index": 74,
+      "startSeconds": 1832.667,
+      "endSeconds": 1839.167,
+      "durationSeconds": 6.5
+    },
+    {
+      "index": 75,
+      "startSeconds": 1852.5,
+      "endSeconds": 1862.0,
+      "durationSeconds": 9.5
+    }
+  ],
+  "totalClippedSeconds": 700.164,
+  "coverageRatio": 0.3738
+}

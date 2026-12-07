@@ -1,0 +1,13 @@
+# Preserve exact bytes: golden fixtures, model params and image assets are
+# compared byte-for-byte by parity tests. Do not apply CRLF conversion.
+* -text
+
+# Explicit binary declarations (no diff / no filtering)
+*.png binary
+*.jpg binary
+*.mp4 binary
+*.webm binary
+*.bin binary
+*.so binary
+*.zip binary
+*.tar.gz binary

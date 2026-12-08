@@ -5,11 +5,14 @@ from pydantic import BaseModel
 
 
 class ActionType(int, Enum):
-    FIRE_BALL = 0
+    """与 ncnn 羽毛球模型 metadata.yaml 对齐的 3 类：pickball / playball / transition。
+
+    数值沿用原定义（1/2/3），与模型下标无关；已移除 FIRE_BALL 与 PLAYBACK。
+    """
+
     PLAY_BALL = 1
     PICK_BALL = 2
     TRANSITION = 3
-    PLAYBACK = 4
 
     @staticmethod
     def from_str(value: str) -> "ActionType":
@@ -52,35 +55,12 @@ class EndpointInfo(BaseModel):
     provider: str
 
 
-ping_pong_classes_mapping: dict[str, ActionType] = {
-    "fire_ball": ActionType.FIRE_BALL,
-    "fireball": ActionType.FIRE_BALL,
-    "play_ball": ActionType.PLAY_BALL,
-    "playball": ActionType.PLAY_BALL,
-    "pick_ball": ActionType.PICK_BALL,
-    "pickball": ActionType.PICK_BALL,
-    "transition": ActionType.TRANSITION,
-    "playback": ActionType.PLAYBACK,
-}
-
-ping_pong_merge_fire_ball_and_play_ball_classes_mapping: dict[str, ActionType] = {
-    "fire_ball": ActionType.PLAY_BALL,
-    "fireball": ActionType.PLAY_BALL,
-    "play_ball": ActionType.PLAY_BALL,
-    "playball": ActionType.PLAY_BALL,
-    "pick_ball": ActionType.PICK_BALL,
-    "pickball": ActionType.PICK_BALL,
-    "transition": ActionType.TRANSITION,
-    "playback": ActionType.PLAYBACK,
-}
-
 badminton_classes_mapping: dict[str, ActionType] = {
     "play_ball": ActionType.PLAY_BALL,
     "playball": ActionType.PLAY_BALL,
     "pick_ball": ActionType.PICK_BALL,
     "pickball": ActionType.PICK_BALL,
     "transition": ActionType.TRANSITION,
-    "playback": ActionType.PLAYBACK,
 }
 
 
@@ -178,12 +158,6 @@ class CommonAutoClipConfig(BaseModel):
         精彩球的最小持续时间: {self.minimum_duration_great_ball}
 
         """
-
-
-class PingPongAutoClipConfig(CommonAutoClipConfig):
-    # 发球的最大持续时间
-    fireball_max_seconds: float | None = None
-    merge_fire_ball_and_play_ball: bool | None = True
 
 
 class BadmintonAutoClipConfig(CommonAutoClipConfig):

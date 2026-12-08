@@ -10,7 +10,7 @@ data class ClipInterval(
 
 /**
  * 把检测到的回合片段转为最终剪辑区间，逐行移植
- * auto_clipper.py:_clip_videos_to_dir_without_fire_ball 的区间规则。
+ * auto_clipper.py:_clip_videos_to_dir 的区间规则。
  */
 class ClipSegmentBuilder {
     fun build(segments: List<SegmentInfo>, config: ClipConfig): List<ClipInterval> {

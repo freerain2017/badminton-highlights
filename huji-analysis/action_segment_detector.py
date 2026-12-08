@@ -81,7 +81,7 @@ class ActionSegmentDetector(ABC):
 
         return segments
 
-    def _filter_match_segments_without_fire_ball(
+    def _filter_match_segments(
         self, segments: list[SegmentInfo]
     ) -> list[dict[ActionType, SegmentInfo]]:
         """过滤出有效的比赛片段"""

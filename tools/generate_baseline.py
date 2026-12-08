@@ -126,7 +126,7 @@ def resolve_action(name: str):
 
 
 def build_intervals(segments, header: float, tail: float, min_duration: float):
-    """Verbatim port of auto_clipper._clip_videos_to_dir_without_fire_ball bounds."""
+    """Verbatim port of auto_clipper._clip_videos_to_dir bounds."""
     intervals = []
     last_end = 0.0
     for seg in segments:

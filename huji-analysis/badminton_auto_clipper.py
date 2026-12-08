@@ -58,7 +58,7 @@ class BadmintonAutoClipper(AutoClipper[BadmintonAutoClipConfig]):
         minimum_duration_great_ball = clip_config.minimum_duration_great_ball or 10
         great_ball_editing = clip_config.great_ball_editing or False
         video_list: tuple[list[str], list[str], list[dict[ActionType, SegmentInfo]]] = (
-            self._clip_videos_to_dir_without_fire_ball(
+            self._clip_videos_to_dir(
                 video_info=input_video_info,
                 video_path=input_video_info.video_path,
                 valid_segment_list=match_segments,

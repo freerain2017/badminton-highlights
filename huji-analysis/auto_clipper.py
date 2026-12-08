@@ -532,7 +532,7 @@ class AutoClipper[C](abc.ABC):
         LOG.info(f"视频剪辑完成: {video_clip_output_info}")
         return video_clip_output_info
 
-    def _clip_videos_to_dir_without_fire_ball(
+    def _clip_videos_to_dir(
         self,
         video_info: VideoInfo,
         video_path: str,

@@ -13,17 +13,12 @@ filesystem:
 
 large_model:
   models:
-    ping_pong_singles_profession:
-      predict_model_path: "$PROJECT_RESOURCES/ncnn_models/ping_pong/profession/model.ncnn.param"
     badminton_doubles:
       predict_model_path: "$PROJECT_RESOURCES/ncnn_models/badminton/doubles/model.ncnn.param"
     badminton_singles:
       predict_model_path: "$PROJECT_RESOURCES/ncnn_models/badminton/singles/model.ncnn.param"
 
 autoclip_service_config:
-  ping_pong:
-    models:
-      singles: ping_pong_singles_profession
   badminton:
     models:
       singles: badminton_singles

@@ -4,7 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.Test
 
 /**
- * 移植 auto_clipper.py:_clip_videos_to_dir_without_fire_ball 的区间构建规则：
+ * 移植 auto_clipper.py:_clip_videos_to_dir 的区间构建规则：
  *   start = max(max(playStart - header, 0), lastEnd)
  *   if start - lastEnd < 0.5: start += 0.5
  *   end = playEnd + tail

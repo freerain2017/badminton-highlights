@@ -81,7 +81,7 @@ class BaselineLabelMappingTest(unittest.TestCase):
     def setUpClass(cls):
         cls.generator = _load_generator()
 
-    def test_pickball_is_not_fire_ball(self):
+    def test_pickball_maps_to_pick_ball(self):
         label = self.generator.resolve_action("pickball")
         self.assertEqual(label.name, "PICK_BALL")
 

@@ -53,7 +53,7 @@ class BadmintonActionSegmentDetector(ActionSegmentDetector):
 
         all_segments: list[SegmentInfo] = play_segments
         match_segments_list: list[dict[ActionType, SegmentInfo]] = (
-            self._filter_match_segments_without_fire_ball(all_segments)
+            self._filter_match_segments(all_segments)
         )
 
         return match_segments_list, play_segments

@@ -72,7 +72,7 @@
 1. **选视频** — SAF `OpenDocument`，拿到 `content://` URI，无需存储权限。
 2. **分块抽帧** — 按 120s 切块，每块以 6fps 抽帧，**保持原分辨率**（见 §4.2）。
 3. **ncnn 分类** — 逐帧分类，输出 `PredictedFrameInfo(actionType, seconds)`。
-4. **滑窗检测** — 2s 窗口内 ≥4 个 `PLAY_BALL` 点判为一个回合，前后预留、去回放。
+4. **滑窗检测** — 2s 窗口内 ≥6 个 `PLAY_BALL` 点判为一个回合，前后预留、去回放。
 5. **裁剪拼接** — Media3 Transformer 用一个 `Composition` 一次导出。
 6. **保存成片** — 写入 MediaStore，系统图库可见、可分享。
 
@@ -86,7 +86,7 @@
 | 抽帧频率 | 6 帧/秒 | `per_second_frames=6` |
 | 分类输入尺寸 | 640 × 640 | `large_model_service.py: INPUT_SIZE` |
 | 滑窗时间窗 | 2.0 s | `badminton_action_segment_detector.py: SegmentDetectorConfig(2.0, 6)` |
-| 滑窗最小帧数 | 4 | 同上（默认 `window_count=4`） |
+| 滑窗最小帧数 | 6 | `badminton_action_segment_detector.py: SegmentDetectorConfig(2.0, 6)` |
 | 预留开头 | 可配置（后端默认） | `reserve_time_before_single_round` |
 | 预留结尾 | 可配置（后端默认） | `reserve_time_after_single_round` |
 | 单回合最小时长 | 2 s（默认） | `minimum_duration_single_round` |
@@ -165,7 +165,7 @@ int idx = std::max_element(logits, logits + out.c);
 
 - **输入输出节点**：param 首层 `Input in0`，末层 `Softmax softmax_76 → out0`，与 `large_model_service.py` 的 `ex.input("in0")` / `ex.extract("out0")` 完全一致。`imgsz: [640, 640]` 一致。
 - **单打/双打**：param 完全相同（结构一致），bin 不同（权重独立训练），模型切换有实际意义。
-- **类别映射（重要）**：`metadata.yaml` 定义 **3 类**：`0: pickball / 1: playball / 2: transition`，Android 领域层 `ActionType` 已收敛为对应的 3 类（已移除 `FIRE_BALL` 与 `PLAYBACK`）。Python 参考实现的 `autoclip_constant.py` 仍保留 5 类供乒乓球场景使用。**Android 的 JNI 层必须按 `metadata.yaml` 的 `names` 做字符串映射，禁止按整数下标直转 `ActionType`**——模型下标 0 是 `pickball`，而 `ActionType.PICK_BALL.value == 2`。Python 侧 `NcnnModelPredictor.predict` 正是用 `names[argmax]` 取类别名再查 `classes_mapping`，必须照此实现。
+- **类别映射（重要）**：`metadata.yaml` 定义 **3 类**：`0: pickball / 1: playball / 2: transition`；Android 领域层与 Python 参考实现的 `ActionType` 都已收敛为对应的 3 类（已移除 `FIRE_BALL` 与 `PLAYBACK`，乒乓球流水线代码一并删除）。**两端都必须按 `metadata.yaml` 的 `names` 做字符串映射，禁止按整数下标直转 `ActionType`**——模型下标 0 是 `pickball`，而 `ActionType.PICK_BALL.value == 2`。Python 侧 `NcnnModelPredictor.predict` 正是用 `names[argmax]` 取类别名再查 `classes_mapping`，Android 侧照此实现。
 - **回放不是动作类别**：羽毛球模型不输出回放帧，`removeReplay` 在羽毛球场景下无实际作用（Python 侧 `_pre_process` 也是直通）。§5 数据模型保留该字段仅为兼容服务端配置。
 - **输出是概率不是裸 logits**：末层为 Softmax，`out0` 是归一化概率。parity 测试仍用 `argmax` + 数值比对，但容差含义是概率差 1e-4，不是 logits 差。
 - **许可证风险（需决策）**：仓库 LICENSE 为 **AGPL-3.0**，模型 `metadata.yaml` 也声明 `license: AGPL-3.0 License (Ultralytics)`。若 App 打包该模型并对外分发，将触发 AGPL 的开源义务（包括网络交互场景的源码提供要求）。个人本地使用不受影响；计划上架或分发前需明确合规策略。
@@ -182,7 +182,7 @@ int idx = std::max_element(logits, logits + out.c);
 输入: List<PredictedFrameInfo>
 1. 过滤 actionType == PLAY_BALL
 2. deque 维护 2.0s 滑动窗口
-3. 窗口内点数 >= 4 时，向后扩展至最长有效窗口，生成 SegmentInfo(start, end)
+3. 窗口内点数 >= 6 时，向后扩展至最长有效窗口，生成 SegmentInfo(start, end)
 4. 跳过已处理点，继续
 ```
 

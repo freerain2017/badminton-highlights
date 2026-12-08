@@ -19,8 +19,16 @@ class MediaStoreSaver(private val context: Context) {
         val uri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
             ?: return null
 
-        java.io.File(localPath).inputStream().use { input ->
-            context.contentResolver.openOutputStream(uri)?.use { output -> input.copyTo(output) }
+        try {
+            java.io.File(localPath).inputStream().use { input ->
+                val output = context.contentResolver.openOutputStream(uri)
+                    ?: error("Cannot open MediaStore output stream for $uri")
+                output.use { input.copyTo(it) }
+            }
+        } catch (e: Exception) {
+            // 复制失败时不能留下 IS_PENDING=1 的不可见垃圾条目。
+            context.contentResolver.delete(uri, null, null)
+            throw e
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

@@ -2,7 +2,8 @@ package com.badmintonclips.domain
 
 /**
  * 移植自 action_segment_detector.py:_detect_continuous_classifier。
- * 在 2 秒滑窗内累计 >= 6 个 PLAY_BALL 点即判为一个回合。
+ * 在 2 秒滑动窗口内累计 >= 6 个 PLAY_BALL 点即判为一个回合；窗口随时间向前滑动，
+ * 因此单个回合可以长于 2 秒，而不是被锚在起点、每段最长 2 秒。
  * 对齐 huji-algorithm BadmintonActionSegmentDetector 的 SegmentDetectorConfig(2.0, 6)。
  */
 class BadmintonSegmentDetector(
@@ -15,29 +16,43 @@ class BadmintonSegmentDetector(
             .sortedBy { it.seconds }
 
         val segments = mutableListOf<SegmentInfo>()
+        val window = ArrayDeque<PredictedFrameInfo>()
         var start = 0
+        var end = 0
 
-        while (start < playPoints.size) {
-            var end = start
-            while (
-                end < playPoints.size &&
-                playPoints[end].seconds - playPoints[start].seconds <= intervalSeconds
-            ) {
-                end++
+        while (end < playPoints.size) {
+            window.addLast(playPoints[end])
+            while (window.isNotEmpty() && window.last().seconds - window.first().seconds > intervalSeconds) {
+                window.removeFirst()
+                start++
             }
 
-            val count = end - start
-            if (count >= windowCount) {
+            if (window.size >= windowCount) {
+                var maxEnd = end
+                while (maxEnd + 1 < playPoints.size) {
+                    window.addLast(playPoints[maxEnd + 1])
+                    while (window.isNotEmpty() && window.last().seconds - window.first().seconds > intervalSeconds) {
+                        window.removeFirst()
+                    }
+                    if (window.size >= windowCount) {
+                        maxEnd++
+                    } else {
+                        break
+                    }
+                }
+
                 segments.add(
                     SegmentInfo(
                         actionType = ActionType.PLAY_BALL,
                         startSeconds = playPoints[start].seconds,
-                        endSeconds = playPoints[end - 1].seconds,
+                        endSeconds = playPoints[maxEnd].seconds,
                     )
                 )
+                end = maxEnd + 1
                 start = end
+                window.clear()
             } else {
-                start++
+                end++
             }
         }
 

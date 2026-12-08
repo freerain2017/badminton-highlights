@@ -55,6 +55,24 @@ class ClipJobRunnerTest {
     }
 
     @Test
+    fun `given no segments when run then exporter is skipped`() = runTest {
+        var exportCalls = 0
+        val runner = ClipJobRunner(
+            engine = ClipEngine(fakeExtractor { }, fakeClassifier(), memoryStorage()),
+            segmentDetector = { emptyList() },
+            segmentBuilder = ClipSegmentBuilder(),
+            exportPlanner = ExportPlanner,
+            exporter = { exportCalls++; ExportResult(true) },
+            durationReader = VideoDurationReader { 20.0 },
+        )
+
+        runner.run("/videos/a.mp4", matchType = MatchType.SINGLES)
+
+        assertThat(exportCalls).isEqualTo(0)
+        assertThat((runner.state.value as UiState.Result).intervals).isEmpty()
+    }
+
+    @Test
     fun `given cancel when run then state idle`() = runTest {
         val runner = testRunner()
         runner.cancel()

@@ -1,7 +1,6 @@
 {
-  "source": "huji-analysis (local copied modules, ncnn doubles model)",
-  "generatedAt": "2026-12-07T16:22:29+08:00",
-  "videoPath": "D:\\qy-workspace\\badminton-highlights\\downloads\\BV1Vs421N7ng.mp4",
+  "source": "huji-analysis (local copied modules, ncnn badminton model)",
+  "videoPath": "downloads\\BV1Vs421N7ng.mp4",
   "videoDurationSeconds": 1873.316,
   "model": "badminton_doubles",
   "parameters": {
@@ -789,5 +788,6 @@
     }
   ],
   "totalClippedSeconds": 700.164,
-  "coverageRatio": 0.3738
+  "coverageRatio": 0.3738,
+  "generatedAt": "2026-12-08T11:20:18+08:00"
 }

@@ -43,6 +43,8 @@ enum class MatchTypeUi {
 @Composable
 fun MainScreen(
     state: UiState,
+    videoSelected: Boolean = false,
+    preparing: Boolean = false,
     matchType: MatchTypeUi = MatchTypeUi.SINGLES,
     onMatchTypeChange: (MatchTypeUi) -> Unit = {},
     onSelectVideo: () -> Unit,
@@ -55,13 +57,16 @@ fun MainScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         ) {
-            Text("羽毛球自动剪辑", style = MaterialTheme.typography.headlineMedium)
+            Text("羽毛球视频自动剪辑", style = MaterialTheme.typography.headlineMedium)
 
             MatchTypeSelector(matchType, onMatchTypeChange)
 
             when (state) {
                 UiState.Idle -> {
-                    Button(onClick = onSelectVideo) { Text("选择视频") }
+                    Button(onClick = onSelectVideo, enabled = !preparing) { Text("选择视频") }
+                    if (videoSelected) {
+                        ProcessButton(preparing, onProcess)
+                    }
                 }
                 is UiState.Processing -> {
                     CircularProgressIndicator()
@@ -77,10 +82,20 @@ fun MainScreen(
                     val clipped = TimelineMath.totalClippedSeconds(state.intervals).toInt()
                     Text("保留 $clipped 秒")
                     if (greatCount > 0) Text("其中 $greatCount 个精彩球")
-                    Button(onClick = onSelectVideo) { Text("选择视频") }
+                    Button(onClick = onSelectVideo, enabled = !preparing) { Text("选择视频") }
+                    if (videoSelected) {
+                        ProcessButton(preparing, onProcess)
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ProcessButton(preparing: Boolean, onProcess: () -> Unit) {
+    Button(onClick = onProcess, enabled = !preparing) {
+        Text(if (preparing) "准备中…" else "开始处理")
     }
 }
 

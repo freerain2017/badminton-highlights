@@ -7,6 +7,8 @@ import com.badmintonclips.domain.FrameExtractor
 import com.badmintonclips.domain.PredictedFrameInfo
 import com.badmintonclips.domain.PredictionCache
 import com.badmintonclips.domain.PredictionClassifier
+import com.badmintonclips.domain.PipelineCleanup
+import com.badmintonclips.domain.NoOpPipelineCleanup
 import com.badmintonclips.domain.ResumePlanner
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +23,7 @@ class ClipEngine(
     private val frameExtractor: FrameExtractor,
     private val classifier: PredictionClassifier,
     cacheStorage: CacheStorage,
+    private val cleanup: PipelineCleanup = NoOpPipelineCleanup,
 ) {
     private val cache = PredictionCache(cacheStorage)
 
@@ -43,7 +46,10 @@ class ClipEngine(
         result.addAll(plan.reusedPredictions)
 
         plan.chunks.forEach { chunk ->
-            if (canceled) return result
+            if (canceled) {
+                cleanup.discardAllFrames()
+                return result
+            }
             if (chunk.index !in plan.pendingChunkIndices) return@forEach
 
             _progress.value = ClipProgress.Extracting(chunk.index, plan.chunks.size)
@@ -51,7 +57,10 @@ class ClipEngine(
             val frames = frameExtractor.extract(chunk, fps)
 
             frames.forEachIndexed { index, frame ->
-                if (canceled) return result
+                if (canceled) {
+                    cleanup.discardAllFrames()
+                    return result
+                }
                 _progress.value = ClipProgress.Inferencing(chunk.index, plan.chunks.size, index)
                 yield()
                 result.add(
@@ -63,8 +72,10 @@ class ClipEngine(
             }
 
             cache.save(videoPath, result, cached.completedChunkIndicesOrEmpty() + chunk.index)
+            cleanup.discardFrameChunk(chunk.index)
         }
 
+        if (canceled) cleanup.discardAllFrames()
         _progress.value = if (canceled) {
             ClipProgress.Canceled
         } else {

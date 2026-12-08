@@ -80,6 +80,30 @@ class SegmentDetectorTest {
     }
 
     @Test
+    fun `given rally longer than window when detect then one continuous segment`() {
+        val points = listOf(
+            point(ActionType.PLAY_BALL, 0.0),
+            point(ActionType.PLAY_BALL, 0.33),
+            point(ActionType.PLAY_BALL, 0.66),
+            point(ActionType.PLAY_BALL, 0.99),
+            point(ActionType.PLAY_BALL, 1.32),
+            point(ActionType.PLAY_BALL, 1.65),
+            point(ActionType.PLAY_BALL, 2.0),
+            point(ActionType.PLAY_BALL, 2.33),
+            point(ActionType.PLAY_BALL, 2.66),
+            point(ActionType.PLAY_BALL, 3.0),
+            point(ActionType.PLAY_BALL, 3.33),
+            point(ActionType.PLAY_BALL, 3.66),
+        )
+
+        val segments = detector.detect(points)
+
+        assertThat(segments).hasSize(1)
+        assertThat(segments[0].startSeconds).isEqualTo(0.0)
+        assertThat(segments[0].endSeconds).isEqualTo(3.66)
+    }
+
+    @Test
     fun `given two separated rally groups when detect then two segments`() {
         val points = listOf(
             point(ActionType.PLAY_BALL, 0.0),

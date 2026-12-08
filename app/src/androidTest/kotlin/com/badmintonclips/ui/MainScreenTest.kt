@@ -1,7 +1,10 @@
 package com.badmintonclips.ui
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.badmintonclips.domain.ClipInterval
@@ -15,6 +18,15 @@ class MainScreenTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun screenShowsUpdatedTitle() {
+        composeRule.setContent {
+            MainScreen(state = UiState.Idle, onSelectVideo = {}, onProcess = {}, onCancel = {})
+        }
+
+        composeRule.onNodeWithText("羽毛球视频自动剪辑").assertIsDisplayed()
+    }
 
     @Test
     fun idleScreenShowsSelectVideoButton() {
@@ -43,6 +55,50 @@ class MainScreenTest {
     }
 
     @Test
+    fun selectedVideoShowsProcessButtonAndClickInvokesCallback() {
+        var processed = false
+        composeRule.setContent {
+            MainScreen(
+                state = UiState.Idle,
+                videoSelected = true,
+                onSelectVideo = {},
+                onProcess = { processed = true },
+                onCancel = {},
+            )
+        }
+
+        composeRule.onNodeWithText("开始处理").assertIsDisplayed()
+        composeRule.onNodeWithText("开始处理").performClick()
+
+        assertThat(processed).isTrue()
+    }
+
+    @Test
+    fun preparingDisablesProcessButton() {
+        composeRule.setContent {
+            MainScreen(
+                state = UiState.Idle,
+                videoSelected = true,
+                preparing = true,
+                onSelectVideo = {},
+                onProcess = {},
+                onCancel = {},
+            )
+        }
+
+        composeRule.onNodeWithText("准备中…").assertIsDisplayed().assertIsNotEnabled()
+    }
+
+    @Test
+    fun idleScreenWithoutVideoDoesNotShowProcessButton() {
+        composeRule.setContent {
+            MainScreen(state = UiState.Idle, onSelectVideo = {}, onProcess = {}, onCancel = {})
+        }
+
+        composeRule.onAllNodesWithText("开始处理").assertCountEquals(0)
+    }
+
+    @Test
     fun processingScreenShowsProgressAndCancel() {
         composeRule.setContent {
             MainScreen(
@@ -54,6 +110,28 @@ class MainScreenTest {
         }
 
         composeRule.onNodeWithText("取消").assertIsDisplayed()
+    }
+
+    @Test
+    fun resultScreenWithSelectedVideoShowsProcessButton() {
+        var processed = false
+        composeRule.setContent {
+            MainScreen(
+                state = UiState.Result(
+                    intervals = listOf(ClipInterval(0.0, 3.0, false)),
+                    exportPlan = ExportPlan(emptyList()),
+                    totalDurationSeconds = 60.0,
+                ),
+                videoSelected = true,
+                onSelectVideo = {},
+                onProcess = { processed = true },
+                onCancel = {},
+            )
+        }
+
+        composeRule.onNodeWithText("开始处理").assertIsDisplayed().performClick()
+
+        assertThat(processed).isTrue()
     }
 
     @Test

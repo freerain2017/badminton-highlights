@@ -1,11 +1,12 @@
 package com.badmintonclips.data
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.ImageFormat
+import android.graphics.Rect
+import android.graphics.YuvImage
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 
@@ -71,16 +72,19 @@ class MediaCodecFrameExtractor : FrameExtractorAdapter {
                         if (ptsUs >= nextTargetUs && ptsUs < chunkEndUs) {
                             val image = codec.getOutputImage(status)
                             if (image != null) {
-                                val jpeg = File(outputDir, "frame_${result.size}.jpg")
-                                imageToJpeg(image, jpeg)
-                                result.add(
-                                    com.badmintonclips.domain.ExtractedFrame(
-                                        index = outputIndex++,
-                                        timestampSeconds = ptsUs / 1_000_000.0,
-                                        filePath = jpeg.absolutePath,
+                                try {
+                                    val jpeg = File(outputDir, "frame_${result.size}.jpg")
+                                    imageToJpeg(image, jpeg)
+                                    result.add(
+                                        com.badmintonclips.domain.ExtractedFrame(
+                                            index = outputIndex++,
+                                            timestampSeconds = ptsUs / 1_000_000.0,
+                                            filePath = jpeg.absolutePath,
+                                        )
                                     )
-                                )
-                                image.close()
+                                } finally {
+                                    image.close()
+                                }
                             }
                             nextTargetUs += frameIntervalUs
                         }
@@ -105,14 +109,59 @@ class MediaCodecFrameExtractor : FrameExtractorAdapter {
     }
 
     private fun imageToJpeg(image: android.media.Image, output: File) {
-        val plane = image.planes[0]
-        val buffer = plane.buffer
-        val bytes = ByteArray(buffer.remaining())
-        buffer.get(bytes)
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            ?: Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
-        output.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-        bitmap.recycle()
+        val width = image.width
+        val height = image.height
+        val nv21 = ByteArray(width * height * 3 / 2)
+        val y = image.planes[0]
+        if (y.pixelStride == 1) {
+            // 按行批量拷贝，避免 1080p 每帧数百万次逐像素 ByteBuffer.get。
+            for (row in 0 until height) {
+                y.buffer.position(row * y.rowStride)
+                y.buffer.get(nv21, row * width, width)
+            }
+        } else {
+            for (row in 0 until height) {
+                for (col in 0 until width) {
+                    nv21[row * width + col] = y.buffer.get(row * y.rowStride + col * y.pixelStride)
+                }
+            }
+        }
+
+        val u = image.planes[1]
+        val v = image.planes[2]
+        val chromaOffset = width * height
+        val chromaRows = height / 2
+        if (u.pixelStride == 1 && v.pixelStride == 1) {
+            // 平面布局：U/V 各自连续，按行批量读取后再交错成 NV21。
+            val uRow = ByteArray(width / 2)
+            val vRow = ByteArray(width / 2)
+            for (row in 0 until chromaRows) {
+                u.buffer.position(row * u.rowStride)
+                u.buffer.get(uRow, 0, width / 2)
+                v.buffer.position(row * v.rowStride)
+                v.buffer.get(vRow, 0, width / 2)
+                var dest = chromaOffset + row * width
+                for (col in 0 until width / 2) {
+                    nv21[dest++] = vRow[col]
+                    nv21[dest++] = uRow[col]
+                }
+            }
+        } else {
+            // 半平面布局的交错顺序由实现决定，逐像素按 plane 取值保证 V/U 配对正确。
+            for (row in 0 until chromaRows) {
+                for (col in 0 until width / 2) {
+                    val index = chromaOffset + row * width + col * 2
+                    nv21[index] = v.buffer.get(row * v.rowStride + col * v.pixelStride)
+                    nv21[index + 1] = u.buffer.get(row * u.rowStride + col * u.pixelStride)
+                }
+            }
+        }
+
+        val jpeg = ByteArrayOutputStream()
+        val compressed = YuvImage(nv21, ImageFormat.NV21, width, height, null)
+            .compressToJpeg(Rect(0, 0, width, height), 90, jpeg)
+        check(compressed) { "Failed to compress frame to JPEG" }
+        output.outputStream().use { jpeg.writeTo(it) }
     }
 
     companion object {

@@ -1,6 +1,7 @@
 package com.badmintonclips.data
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.badmintonclips.domain.VideoChunk
@@ -15,7 +16,7 @@ import java.io.File
  * 不可用 Fake 替代（§9.6 导出/集成类）。
  */
 @RunWith(AndroidJUnit4::class)
-class FfmpegFrameExtractorTest {
+class MediaCodecFrameExtractorTest {
 
     private lateinit var context: Context
 
@@ -25,7 +26,7 @@ class FfmpegFrameExtractorTest {
     }
 
     @Test
-    fun ffmpegKitExtractsJpegFramesFromRealVideo() {
+    fun mediaCodecExtractsJpegFramesFromRealVideo() {
         val videoFile = copyAsset("test/video/sample_3s.mp4")
         val outputDir = File(context.cacheDir, "frames_test")
         outputDir.deleteRecursively()
@@ -40,6 +41,31 @@ class FfmpegFrameExtractorTest {
 
         assertThat(frames).isNotEmpty()
         frames.forEach { assertThat(File(it.filePath).exists()).isTrue() }
+    }
+
+    @Test
+    fun mediaCodecExtractsDecodableNonUniformFrames() {
+        val videoFile = copyAsset("test/video/sample_3s.mp4")
+        val outputDir = File(context.cacheDir, "frames_decodable_test")
+        outputDir.deleteRecursively()
+
+        val frames = MediaCodecFrameExtractor().extract(
+            sourcePath = videoFile.absolutePath,
+            chunk = VideoChunk(0, 0.0, 3.0),
+            fps = 6,
+            outputDir = outputDir,
+        )
+
+        assertThat(frames).isNotEmpty()
+        val bitmap = BitmapFactory.decodeFile(frames.first().filePath)
+        assertThat(bitmap).isNotNull()
+        val colors = mutableSetOf<Int>()
+        for (x in 0 until bitmap!!.width step 8) {
+            for (y in 0 until bitmap.height step 8) {
+                colors.add(bitmap.getPixel(x, y))
+            }
+        }
+        assertThat(colors.size).isGreaterThan(1)
     }
 
     private fun copyAsset(path: String): File {

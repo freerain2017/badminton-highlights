@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test
 
 /**
  * FrameExtractor 的接口契约：抽取的帧数量与时间戳必须与 FrameTimeline 一致。
- * 用 Fake 驱动，确保领域逻辑不依赖 FFmpegKit 具体实现。
+ * 用 Fake 驱动，确保领域逻辑不依赖具体抽帧实现。
  */
 class FrameExtractionContractTest {
 

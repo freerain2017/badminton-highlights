@@ -1,4 +1,4 @@
-# 原生 Android 离线羽毛球自动剪辑 App — 技术方案
+# 原生 Android 离线羽毛球视频自动剪辑 App — 技术方案
 
 > 版本：v2.4 · 日期：2026-12-05
 > 目标：完全离线运行的原生 Android App，从本地大视频中自动识别并保留羽毛球「打球中」片段，合并导出成片。
@@ -57,7 +57,7 @@
 │ data 层      │ │ domain 层  │ │ native 层      │
 │ SAF 导入     │ │ 滑窗检测   │ │ ncnn JNI       │
 │ 分块抽帧     │ │ 剪辑参数   │ │ 预处理+分类    │
-│ 预测缓存     │ │ 数据模型   │ │ 模型文件       │
+│ 缓存/清理    │ │ 数据模型   │ │ 模型文件       │
 │ MediaStore   │ │            │ │                │
 └──────────────┘ └────────────┘ └────────────────┘
                     │
@@ -115,9 +115,9 @@
 
 **为何分块**：Python 侧注释已说明——先把整段视频压成 640 宽再 CenterCrop 会导致检出大幅下降；必须在**原分辨率**抽帧，由 `preprocess_image` 负责 Resize+Crop。分块 120s 是为了控制临时文件与内存。
 
-**首版实现（推荐，parity 优先）**：复用 FFmpegKit（`-vf fps=6`）按块抽帧为 JPEG 到 `cacheDir/chunk_{i}/`，逐帧推理后整块删除。单块 720 帧、约 20~30MB 临时空间，可控。
+**当前实现（parity 优先）**：`data/MediaCodecFrameExtractor.kt` 用 `MediaExtractor + MediaCodec` 按目标 fps 解码并写 JPEG 到 `cacheDir/pipeline/chunk_{i}/`；该块预测缓存落盘成功后，`ClipEngine` 通过 `PipelineCleanup.discardFrameChunk(i)` 删除整块目录。单块 120s / 720 帧、约 20~30MB 临时空间，瞬时只保留一块。FFmpegKit 已退役（见 §4.5），不再作为依赖。所有临时路径由 `data/FilePipelineWorkspace.kt` 统一生成与清理。
 
-**进阶实现（可选优化）**：`MediaExtractor + MediaCodec` 硬解到 `Surface` → `Bitmap` → 直接送 JNI，省掉 JPEG 落盘。代价是时间戳对齐与 VFR 处理复杂，建议 M4 再做。
+**进阶实现（可选优化）**：硬解到 `Surface` → `Bitmap` → 直接送 JNI，省掉 JPEG 落盘。代价是时间戳对齐与 VFR 处理复杂，建议 M4 再做。
 
 **时间戳对齐**：第 `i` 块的第 `j` 帧时间戳 = `chunkStartSec + j / 6`，与 Python `predict_frames` 的 `current_second += 1/per_second_frames` 完全一致。
 
@@ -239,27 +239,39 @@ ffmpeg -ss <start> -i <input> -t <duration> -c copy -avoid_negative_ts make_zero
 ffmpeg -f concat -safe 0 -i <list.txt> -c copy <merged.mp4>
 ```
 
-`-c copy` 切点会对齐关键帧，误差由 `reserveHeader/Tail` 吸收；若发现切点偏差不可接受，再对边界段改为重编码（`-c:v libx264 -preset veryfast -crf 23`）。若需命令行能力，可自行用 NDK 编译 FFmpeg（系统已有 ffmpeg 源码工具链经验）。
+`-c copy` 直切会对齐关键帧，短片里误差可被 `reserveHeader/Tail` 吸收，但长视频多段会累积（112 段实测多出约 309s），**本项目不采用**。必须重编码精确裁剪（`-c:v libx264 -preset veryfast -crf 23`），残留差值约每段 1/30s 帧边界取整。若需命令行能力，可自行用 NDK 编译 FFmpeg（系统已有 ffmpeg 源码工具链经验）。
 
 ### 4.6 缓存与断点续跑
 
-沿用 Python 侧 `_cache_predict_infos` 的设计：
+沿用 Python 侧 `_cache_predict_infos` 的设计，当前实现是行文本格式（不是 JSON）：
 
-```json
-{
-  "videoKey": "sha256(uri + size + lastModified)",
-  "model": "badminton_singles",
-  "fps": 6,
-  "predictions": [
-    { "actionType": 1, "seconds": 12.5 }
-  ],
-  "createdAt": 1764900000000
-}
+```
+V1
+C=0,1
+P=PLAY_BALL|12.500000
+...
 ```
 
-- 缓存键包含 URI、文件大小、修改时间；模型切换或 fps 变化自动失效。
-- 按块写入，每完成一块追加持久化；App 被杀后从下一块继续。
-- 缓存目录用 `filesDir/predictions/`，系统清理外部缓存时不会丢。
+- 缓存目录：`cacheDir/pipeline/cache/`，文件名是 key 的 SHA-256 + `.cache`（`FileCacheStorage`）。
+- 当前 key 是**输入副本的绝对路径**；副本文件名由 `sha256(uri + size)` 生成且稳定，重复选择同一视频会复用副本和缓存。`PredictionCache.keyFor(path, size, mtime, model, fps)` 已提供完整参数，但尚未接入流水线；模型切换目前靠 `ClipJobRunner.setMatchType()` 清理上一个视频的缓存失效（`ClipViewModel` 有同样逻辑，但仅测试使用）。
+- 按块写入，每完成一块追加 `completedChunkIndices`；App 被杀或取消后从下一块继续。
+- 输入副本是 SAF `content://` 的本地拷贝（`cacheDir/pipeline/input_<hash>.mp4`），因为 `MediaExtractor` 与 Media3 都需要真实路径；与缓存同属工作区，才能被 `sweepStale` 回收。
+
+#### 4.6.1 临时文件清理策略
+
+`PipelineCleanup` 是领域层契约，`data/FilePipelineWorkspace` 是唯一实现者，路径生成与删除不散落在 Activity / Engine / Extractor 中。
+
+| 文件 | 保留区间 | 删除触发 | 失败 / 取消 |
+|---|---|---|---|
+| `pipeline/chunk_i/frame_*.jpg` | 仅本块推理期间 | `cache.save` 成功后 `discardFrameChunk(i)` | `discardAllFrames()` |
+| `pipeline/cache/*.cache` | 跨进程保留 | 导出成功写入 MediaStore 后、`clearCache`、TTL 超限 | 保留，供断点续跑 |
+| `pipeline/input_<hash>.mp4` | 整个任务期间 | 成功后 `discardInput(path)`、`sweepStale` TTL/数量上限 | 保留，供重试 |
+| `pipeline/export.mp4` | 导出期间 | MediaStore 保存成功后 `discardExport()` | 删除残片 |
+
+- `prepareRun()` 只删 `chunk_*` 与 `export.mp4`（必然无主），不动输入副本与预测缓存。Activity `onCreate` 检测到 `ClipJobCoordinator.jobActive` 时跳过清场，避免旋转重建删掉前台任务仍在写入的文件。
+- `sweepStale(TTL=7 天, 输入副本上限=2)` 回收长期残留；时间显式注入，单测可重复验证。
+- 取消必须真正中止任务：`ClipJobRunner.cancel()` 取消独立 Job，流水线的 `finally` 统一执行终态清理；仅设标志会导致清理与仍在运行的抽帧竞态。
+- `MediaStoreSaver` 复制失败时删除 `IS_PENDING` 条目，避免留下不可见垃圾。
 
 ### 4.7 状态机与进度
 
@@ -271,7 +283,7 @@ IDLE → IMPORTING → EXTRACTING(i/N) → INFERENCING(i/N)
 
 - `ClipEngine` 暴露 `StateFlow<ClipProgress>`，Compose 订阅。
 - 前台服务常驻通知显示阶段、百分比、取消按钮。
-- 取消时清理临时目录，保留已完成块的预测缓存。
+- 取消时经 `ClipJobRunner.cancel()` 取消独立 Job，流水线在 `finally` 中删除所有 `chunk_*` 与 `export.mp4`，但保留输入副本和已完成块的预测缓存（见 §4.6.1）。
 
 ### 4.8 权限与存储
 
@@ -385,7 +397,7 @@ app/
 │   ├── java/.../badmintonclips/
 │   │   ├── ui/            # Compose 页面与 ViewModel
 │   │   ├── domain/        # 算法、模型、接口
-│   │   ├── data/          # SAF、抽帧、缓存、MediaStore
+│   │   ├── data/          # SAF、抽帧、缓存、临时文件工作区、MediaStore
 │   │   ├── worker/        # 前台服务、ClipEngine
 │   │   └── native/        # Kotlin 包装 + cpp/ncnn_bridge.cpp
 │   ├── assets/ncnn_models/badminton/{singles,doubles}/   # 已下载的三件套（见 §4.3.1）
@@ -404,7 +416,7 @@ implementation("androidx.media3:media3-exoplayer:1.x")
 implementation("androidx.media3:media3-common:1.x")
 implementation("androidx.lifecycle:lifecycle-service:2.x")
 implementation("androidx.activity:activity-compose:1.x")
-// 备选：com.arthenica:ffmpeg-kit-min（仅在 Media3 方案不满足时使用）
+// 抽帧：MediaExtractor + MediaCodec（Android 原生，无第三方依赖）
 // ncnn：通过 CMake + JNI 编译 AAR，或预编译 so
 ```
 

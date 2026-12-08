@@ -15,6 +15,10 @@ class ClipJobCoordinator {
 
     var runner: JobRunner? = null
 
+    /** 前台任务是否在跑；Activity 重建时据此跳过临时文件清场，避免删掉正在写入的帧。 */
+    @Volatile
+    var jobActive: Boolean = false
+
     fun updateState(state: UiState) {
         _state.value = state
     }

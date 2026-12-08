@@ -14,6 +14,7 @@ import com.badmintonclips.domain.MatchType
 import com.badmintonclips.ui.UiState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -26,6 +27,12 @@ class ClipForegroundService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val coordinator = ClipJobCoordinator.Instance
+    // 记录真正在跑的 runner：Activity 重建会替换 coordinator.runner，取消必须打到执行中的实例。
+    @Volatile
+    private var activeRunner: JobRunner? = null
+
+    @Volatile
+    private var activeJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -45,7 +52,7 @@ class ClipForegroundService : Service() {
                 if (path != null) startJob(path, type)
             }
             ACTION_CANCEL -> {
-                coordinator.runner?.cancel()
+                (activeRunner ?: coordinator.runner)?.cancel()
                 updateNotification("已取消")
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -55,14 +62,18 @@ class ClipForegroundService : Service() {
     }
 
     private fun startJob(path: String, matchType: MatchType) {
+        // 重复 ACTION_START（例如连点“开始处理”）不能并发驱动同一条流水线。
+        if (activeJob?.isActive == true) return
+        val runner = coordinator.runner
+        if (runner == null) {
+            updateNotification("未就绪")
+            stopSelf()
+            return
+        }
+        activeRunner = runner
+        coordinator.jobActive = true
         updateNotification("分析中")
-        serviceScope.launch {
-            val runner = coordinator.runner
-            if (runner == null) {
-                updateNotification("未就绪")
-                stopSelf()
-                return@launch
-            }
+        activeJob = serviceScope.launch {
             try {
                 runner.run(path, matchType)
                 val state = coordinator.state.value
@@ -79,6 +90,9 @@ class ClipForegroundService : Service() {
                 coordinator.updateState(failed)
                 updateNotification("失败：${e.message}")
             } finally {
+                activeRunner = null
+                activeJob = null
+                coordinator.jobActive = false
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
@@ -97,7 +111,7 @@ class ClipForegroundService : Service() {
     private fun buildNotification(text: String): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_clip)
-            .setContentTitle("羽毛球自动剪辑")
+            .setContentTitle("羽毛球视频自动剪辑")
             .setContentText(text)
             .setOngoing(true)
             .build()

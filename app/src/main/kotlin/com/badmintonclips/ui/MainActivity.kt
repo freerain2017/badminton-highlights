@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val state by coordinator.state.collectAsState()
+            val stepMemory by coordinator.stepMemory.collectAsState()
             var matchTypeUi by remember { mutableStateOf(MatchTypeUi.DOUBLES) }
             var outputPreview by remember { mutableStateOf<VideoPreview?>(null) }
             var showResult by rememberSaveable { mutableStateOf(false) }
@@ -207,6 +208,7 @@ class MainActivity : ComponentActivity() {
             } else {
                 MainScreen(
                     state = state,
+                    stepMemory = stepMemory,
                     videoSelected = selectedUri != null,
                     videoPreview = videoPreview,
                     preparing = preparing,

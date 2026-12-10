@@ -72,6 +72,8 @@ class ClipForegroundService : Service() {
         }
         activeRunner = runner
         coordinator.jobActive = true
+        // 每个新任务从零累计步骤进度，避免复用上一趟（或上次失败任务）的帧数。
+        coordinator.resetStepMemory()
         updateNotification("分析中")
         activeJob = serviceScope.launch {
             try {

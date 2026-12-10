@@ -19,9 +19,6 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -51,6 +48,11 @@ enum class MatchTypeUi {
 @Composable
 fun MainScreen(
     state: UiState,
+    /**
+     * 步骤条累计进度。由 Coordinator 进程级持有：进入历史记录再返回、
+     * Activity 重建后仍能续上，不会把抽帧数显示回 0。
+     */
+    stepMemory: StepMemory = StepMemory(),
     videoSelected: Boolean = false,
     videoPreview: VideoPreview? = null,
     preparing: Boolean = false,
@@ -102,7 +104,7 @@ fun MainScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    else -> ProcessingStepsView(progress)
+                    else -> ProcessingStepsView(progress, stepMemory)
                 }
                 // 结果内容在独立结果页展示，这里只保留返回结果页的入口。
                 is UiState.Result -> Button(
@@ -187,8 +189,9 @@ internal data class StepUi(
 /**
  * 跨进度上报的累计记忆。分块流水线会交替上报 Extracting/Inferencing，
  * UI 需要记住累计抽帧数与最近的推理进度，保证步骤条只前进、不回退。
+ * 由 ClipJobCoordinator 持有，生命周期与进程一致，不随页面切换丢失。
  */
-internal data class StepMemory(
+data class StepMemory(
     val extractedFrames: Int = 0,
     val inferredFrames: Int = 0,
     val inferenceStarted: Boolean = false,
@@ -266,12 +269,10 @@ internal fun stepsFrom(progress: ClipProgress, memory: StepMemory = StepMemory()
 }
 
 @Composable
-private fun ProcessingStepsView(progress: ClipProgress) {
-    // 任务离开 Processing 态时本组合销毁，remember 自动重置，不会把累计值带入下一趟任务。
-    val memory = remember { mutableStateOf(StepMemory()) }
-    val observed = memory.value.observe(progress)
-    SideEffect { memory.value = observed }
-    val steps = stepsFrom(progress, observed)
+private fun ProcessingStepsView(progress: ClipProgress, memory: StepMemory) {
+    // 累计值来自 Coordinator：页面切换（如历史记录往返）不会重置；
+    // 新任务开始时由前台 Service 清空，避免带入上一趟的帧数。
+    val steps = stepsFrom(progress, memory)
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),

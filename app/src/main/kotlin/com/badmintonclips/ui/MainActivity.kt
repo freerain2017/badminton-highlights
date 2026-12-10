@@ -5,13 +5,17 @@ import android.os.Bundle
 import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.badmintonclips.data.FileCacheStorage
@@ -20,11 +24,15 @@ import com.badmintonclips.data.FrameExtractorBridge
 import com.badmintonclips.data.Media3VideoExporter
 import com.badmintonclips.data.MediaCodecFrameExtractor
 import com.badmintonclips.data.MediaMetadataVideoDurationReader
+import com.badmintonclips.data.MediaMetadataVideoInfoReader
+import com.badmintonclips.data.MediaMetadataVideoThumbnailLoader
 import com.badmintonclips.data.MediaStoreSaver
 import com.badmintonclips.domain.BadmintonModel
 import com.badmintonclips.domain.BadmintonSegmentDetector
+import com.badmintonclips.domain.ClipHistoryRepository
 import com.badmintonclips.domain.ClipSegmentBuilder
 import com.badmintonclips.domain.ExportPlanner
+import com.badmintonclips.domain.HistoryEntry
 import com.badmintonclips.domain.MatchType
 import com.badmintonclips.domain.PredictionClassifier
 import com.badmintonclips.nativebridge.NcnnClassifier
@@ -35,6 +43,7 @@ import com.badmintonclips.worker.ClipJobRunner
 import com.badmintonclips.worker.ExportResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -44,11 +53,14 @@ class MainActivity : ComponentActivity() {
 
     private val pickVideo = registerForActivityResult(
         ActivityResultContracts.GetContent()
-    ) { uri: Uri? -> uri?.let { selectedUri = it } }
+    ) { uri: Uri? -> uri?.let { onVideoPicked(it) } }
 
     private var selectedUri by mutableStateOf<Uri?>(null)
     private var preparing by mutableStateOf(false)
+    private var videoPreview by mutableStateOf<VideoPreview?>(null)
+    private var previewJob: Job? = null
     private lateinit var pipelineWorkspace: FilePipelineWorkspace
+    private lateinit var history: ClipHistoryRepository
     private var bridge: FrameExtractorBridge? = null
     private var classifier: NcnnClassifier? = null
     private val coordinator = ClipJobCoordinator.Instance
@@ -56,65 +68,225 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         copyModelAssets()
+        // 历史记录放 filesDir 而非 cacheDir：重启后仍可回看。
+        history = ClipHistoryRepository(FileCacheStorage(File(filesDir, "history")))
         registerRunner()
 
         setContent {
             val state by coordinator.state.collectAsState()
-            var matchTypeUi by remember { mutableStateOf(MatchTypeUi.SINGLES) }
+            var matchTypeUi by remember { mutableStateOf(MatchTypeUi.DOUBLES) }
+            var outputPreview by remember { mutableStateOf<VideoPreview?>(null) }
+            var showResult by rememberSaveable { mutableStateOf(false) }
+            var showHistory by remember { mutableStateOf(false) }
+            var historyEntries by remember { mutableStateOf<List<HistoryEntry>?>(null) }
+            var processingSeen by remember { mutableStateOf(false) }
+            /** 当前展示的结果：来自本次处理（state）或历史条目。 */
+            var viewingResult by remember { mutableStateOf<UiState.Result?>(null) }
+            var viewingFromHistory by remember { mutableStateOf(false) }
 
-            MainScreen(
-                state = state,
-                videoSelected = selectedUri != null,
-                preparing = preparing,
-                matchType = matchTypeUi,
-                onMatchTypeChange = {
-                    matchTypeUi = it
-                    (coordinator.runner as? ClipJobRunner)?.setMatchType(it.toDomain())
-                },
-                onSelectVideo = { pickVideo.launch("video/*") },
-                onProcess = {
-                    val uri = selectedUri
-                    if (uri != null && !preparing) {
-                        preparing = true
-                        lifecycleScope.launch {
-                            val path = try {
-                                withContext(Dispatchers.IO) { copyUriToCache(uri) }
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                null
-                            }
-                            if (path != null) {
-                                bridge?.sourcePath = path
-                                ContextCompat.startForegroundService(
-                                    this@MainActivity,
-                                    ClipForegroundService.startIntent(
-                                        this@MainActivity,
-                                        path,
-                                        matchTypeUi.toDomain(),
-                                    ),
-                                )
-                            } else {
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    "无法读取所选视频",
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            }
-                            preparing = false
-                        }
+            // 处理完成自动切入结果页。只在本次会话真正经历处理阶段后触发，
+            // 避免返回主页后 Activity 重建（如旋转）时被重新弹回结果页。
+            LaunchedEffect(state) {
+                val result = state as? UiState.Result
+                if (result != null) {
+                    // showResult 可跨重建恢复：重建前已在结果页时继续展示同一结果。
+                    if (processingSeen || showResult) {
+                        viewingResult = result
+                        viewingFromHistory = false
+                        showResult = true
                     }
-                },
-                onCancel = {
-                    ContextCompat.startForegroundService(this, ClipForegroundService.cancelIntent(this))
-                },
-            )
+                    processingSeen = false
+                } else if (state is UiState.Processing) {
+                    processingSeen = true
+                }
+            }
+
+            // 展示中的结果（当前或历史）变化时读取成片（MediaStore URI）的基本信息与封面。
+            LaunchedEffect(viewingResult?.outputUri) {
+                val uri = viewingResult?.outputUri
+                outputPreview = null
+                if (uri != null) {
+                    outputPreview = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val info = MediaMetadataVideoInfoReader(this@MainActivity).read(uri)
+                            val cover = MediaMetadataVideoThumbnailLoader(this@MainActivity).load(uri)
+                            VideoPreview(info, cover?.asImageBitmap(), uri = uri)
+                        }.getOrNull()
+                    }
+                }
+            }
+
+            val startProcessing: () -> Unit = {
+                val uri = selectedUri
+                if (uri != null && !preparing) {
+                    preparing = true
+                    lifecycleScope.launch {
+                        val path = try {
+                            withContext(Dispatchers.IO) { copyUriToCache(uri) }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            null
+                        }
+                        if (path != null) {
+                            bridge?.sourcePath = path
+                            ContextCompat.startForegroundService(
+                                this@MainActivity,
+                                ClipForegroundService.startIntent(
+                                    this@MainActivity,
+                                    path,
+                                    matchTypeUi.toDomain(),
+                                ),
+                            )
+                        } else {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "无法读取所选视频",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                        preparing = false
+                    }
+                }
+            }
+
+            val result = viewingResult
+            if (showResult && result != null) {
+                val fromHistory = viewingFromHistory
+                BackHandler {
+                    showResult = false
+                    if (fromHistory) showHistory = true
+                }
+                ResultScreen(
+                    result = result,
+                    outputPreview = outputPreview,
+                    onPlayVideo = { uriString -> playVideo(uriString) },
+                    onNewClip = {
+                        showResult = false
+                        showHistory = false
+                        // 历史回看不动 coordinator 状态，保留当前运行的结果。
+                        if (!fromHistory) coordinator.updateState(UiState.Idle)
+                    },
+                    onShare = { result.outputUri?.let { shareVideo(it) } },
+                    // 历史条目源视频已清理，无法重新处理。
+                    onReprocess = if (fromHistory) {
+                        null
+                    } else {
+                        {
+                            showResult = false
+                            startProcessing()
+                        }
+                    },
+                    onBack = {
+                        showResult = false
+                        if (fromHistory) showHistory = true
+                    },
+                )
+            } else if (showHistory) {
+                BackHandler { showHistory = false }
+                // 历史文件在 IO 线程读取，避免组合期主线程 I/O 与每次重组重复读盘；
+                // entries 保留上次结果，刷新完成前不会闪空态。
+                LaunchedEffect(Unit) {
+                    historyEntries = withContext(Dispatchers.IO) { history.load() }
+                }
+                HistoryScreen(
+                    entries = historyEntries.orEmpty(),
+                    onOpenEntry = { entry ->
+                        viewingResult = UiState.Result(
+                            intervals = entry.intervals,
+                            exportPlan = ExportPlanner.plan(entry.intervals),
+                            totalDurationSeconds = entry.totalDurationSeconds,
+                            outputUri = entry.outputUri,
+                        )
+                        viewingFromHistory = true
+                        showHistory = false
+                        showResult = true
+                    },
+                    onBack = { showHistory = false },
+                )
+            } else {
+                MainScreen(
+                    state = state,
+                    videoSelected = selectedUri != null,
+                    videoPreview = videoPreview,
+                    preparing = preparing,
+                    matchType = matchTypeUi,
+                    onMatchTypeChange = {
+                        matchTypeUi = it
+                        (coordinator.runner as? ClipJobRunner)?.setMatchType(it.toDomain())
+                    },
+                    onSelectVideo = { pickVideo.launch("video/*") },
+                    onProcess = startProcessing,
+                    onCancel = {
+                        ContextCompat.startForegroundService(this, ClipForegroundService.cancelIntent(this))
+                    },
+                    onPlayVideo = { uriString -> playVideo(uriString) },
+                    onViewResult = { showResult = true },
+                    onOpenHistory = { showHistory = true },
+                )
+            }
         }
     }
 
-    private fun registerRunner() {
-        val ncnn = NcnnClassifier(this).also { classifier = it }
-        loadModel(ncnn, MatchType.SINGLES)
+    /**
+     * 调起系统播放器播放视频。输入卡片是 SAF 授权过的 content:// URI，
+     * 输出卡片是 MediaStore URI；两者都通过 FLAG_GRANT_READ_URI_PERMISSION 临时授权给播放器。
+     */
+    private fun playVideo(uriString: String) {
+        runCatching {
+            val uri = Uri.parse(uriString)
+            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "video/*")
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(intent)
+        }.onFailure {
+            Toast.makeText(this, "无法播放该视频", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** 分享成片：ACTION_SEND 附带 MediaStore URI，临时授权给目标应用读取。 */
+    private fun shareVideo(uriString: String) {
+        runCatching {
+            val uri = Uri.parse(uriString)
+            val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                setDataAndType(uri, "video/*")
+                putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(android.content.Intent.createChooser(send, "分享成片"))
+        }.onFailure {
+            Toast.makeText(this, "无法分享该视频", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /**
+     * 选中视频后立即读取基本信息与封面帧，直接读 content:// URI，不拷贝整个文件。
+     * 连续选择时取消上一次加载，避免旧视频的封面覆盖新选择。
+     */
+    private fun onVideoPicked(uri: Uri) {
+        selectedUri = uri
+        videoPreview = null
+        previewJob?.cancel()
+        previewJob = lifecycleScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching {
+                    val info = MediaMetadataVideoInfoReader(this@MainActivity).read(uri.toString())
+                    val cover = MediaMetadataVideoThumbnailLoader(this@MainActivity).load(uri.toString())
+                    VideoPreview(info, cover?.asImageBitmap(), uri = uri.toString())
+                }.getOrNull()
+            }
+            if (loaded == null) {
+                Toast.makeText(this@MainActivity, "无法读取视频信息", Toast.LENGTH_SHORT).show()
+            } else {
+                videoPreview = loaded
+            }
+        }
+    }
+
+    private fun registerRunner() {        val ncnn = NcnnClassifier(this).also { classifier = it }
+        // 缺省双打：初始必须加载 doubles 模型，否则界面显示双打但实际跑 singles。
+        loadModel(ncnn, MatchType.DOUBLES)
 
         val workDir = File(cacheDir, "pipeline")
         val workspace = FilePipelineWorkspace(workDir).also { pipelineWorkspace = it }
@@ -135,6 +307,9 @@ class MainActivity : ComponentActivity() {
             cleanup = workspace,
         )
         val exporter = Media3VideoExporter(this)
+        // exporter lambda 需要回调 runner 上报导出进度，但 runner 构造尚未完成，
+        // 用 holder 延迟绑定，保证调用时 runner 已就绪。
+        val runnerHolder = arrayOfNulls<ClipJobRunner>(1)
 
         coordinator.runner = ClipJobRunner(
             engine = engine,
@@ -147,18 +322,35 @@ class MainActivity : ComponentActivity() {
                     sourcePath = extractorBridge.sourcePath,
                     plan = plan,
                     outputPath = output.absolutePath,
-                    onProgress = {},
+                    onProgress = { percent -> runnerHolder[0]?.reportExportProgress(percent) },
                 )
                 // 导出或写入 MediaStore 任一失败都不能当作成功，否则会误删可续跑的输入与缓存。
-                val saved = ok &&
-                    MediaStoreSaver(this).save("badminton_highlights.mp4", output.absolutePath) != null
-                ExportResult(saved)
+                val savedUri = if (ok) {
+                    MediaStoreSaver(this).save("badminton_highlights.mp4", output.absolutePath)
+                } else {
+                    null
+                }
+                ExportResult(savedUri != null, outputUri = savedUri)
             },
             durationReader = MediaMetadataVideoDurationReader(),
             onModelSwitch = { type -> classifier?.let { loadModel(it, type) } },
-            onProgress = { coordinator.updateState(it) },
+            onProgress = {
+                // 唯一落盘点：完成的处理结果写入历史，供后续回看。
+                if (it is UiState.Result) {
+                    history.add(
+                        HistoryEntry(
+                            createdAtMs = System.currentTimeMillis(),
+                            sourceName = videoPreview?.info?.displayName ?: "未命名视频",
+                            intervals = it.intervals,
+                            totalDurationSeconds = it.totalDurationSeconds,
+                            outputUri = it.outputUri,
+                        )
+                    )
+                }
+                coordinator.updateState(it)
+            },
             cleanup = workspace,
-        )
+        ).also { runnerHolder[0] = it }
     }
 
     private fun loadModel(classifier: NcnnClassifier, matchType: MatchType) {

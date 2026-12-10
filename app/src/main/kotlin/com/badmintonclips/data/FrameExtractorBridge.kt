@@ -12,8 +12,12 @@ class FrameExtractorBridge(
 ) : FrameExtractor {
     var sourcePath: String = ""
 
-    override fun extract(chunk: VideoChunk, fps: Int): List<ExtractedFrame> {
+    override fun extract(
+        chunk: VideoChunk,
+        fps: Int,
+        onFrame: (ExtractedFrame) -> Unit,
+    ): List<ExtractedFrame> {
         val outputDir = File(workDir, "chunk_${chunk.index}")
-        return adapter.extract(sourcePath, chunk, fps, outputDir)
+        return adapter.extract(sourcePath, chunk, fps, outputDir, onFrame)
     }
 }

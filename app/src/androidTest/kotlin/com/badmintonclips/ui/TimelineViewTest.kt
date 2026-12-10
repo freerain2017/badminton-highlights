@@ -16,8 +16,8 @@ class TimelineViewTest {
     @Test
     fun resultScreenShowsTimelineSummary() {
         composeRule.setContent {
-            MainScreen(
-                state = UiState.Result(
+            ResultScreen(
+                result = UiState.Result(
                     intervals = listOf(
                         ClipInterval(10.0, 20.0, false),
                         ClipInterval(30.0, 40.0, true),
@@ -25,22 +25,24 @@ class TimelineViewTest {
                     exportPlan = ExportPlan(emptyList()),
                     totalDurationSeconds = 60.0,
                 ),
-                onSelectVideo = {},
-                onProcess = {},
-                onCancel = {},
+                outputPreview = null,
+                onNewClip = {},
+                onShare = {},
+                onReprocess = {},
+                onBack = {},
             )
         }
 
         composeRule.onNodeWithText("时间轴").assertIsDisplayed()
-        composeRule.onNodeWithText("共 2 个片段").assertIsDisplayed()
+        composeRule.onNodeWithText("2 段").assertIsDisplayed()
         composeRule.onNodeWithText("01:00").assertIsDisplayed()
     }
 
     @Test
     fun resultScreenShowsClippedDuration() {
         composeRule.setContent {
-            MainScreen(
-                state = UiState.Result(
+            ResultScreen(
+                result = UiState.Result(
                     intervals = listOf(
                         ClipInterval(0.0, 10.0, false),
                         ClipInterval(20.0, 35.0, true),
@@ -48,12 +50,38 @@ class TimelineViewTest {
                     exportPlan = ExportPlan(emptyList()),
                     totalDurationSeconds = 60.0,
                 ),
-                onSelectVideo = {},
-                onProcess = {},
-                onCancel = {},
+                outputPreview = null,
+                onNewClip = {},
+                onShare = {},
+                onReprocess = {},
+                onBack = {},
             )
         }
 
-        composeRule.onNodeWithText("保留 25 秒").assertIsDisplayed()
+        composeRule.onNodeWithText("00:25").assertIsDisplayed()
+        composeRule.onNodeWithText("42%").assertIsDisplayed()
+    }
+
+    @Test
+    fun resultScreenShowsGreatBallCount() {
+        composeRule.setContent {
+            ResultScreen(
+                result = UiState.Result(
+                    intervals = listOf(
+                        ClipInterval(10.0, 20.0, true),
+                        ClipInterval(30.0, 40.0, true),
+                    ),
+                    exportPlan = ExportPlan(emptyList()),
+                    totalDurationSeconds = 60.0,
+                ),
+                outputPreview = null,
+                onNewClip = {},
+                onShare = {},
+                onReprocess = {},
+                onBack = {},
+            )
+        }
+
+        composeRule.onNodeWithText("2 个").assertIsDisplayed()
     }
 }

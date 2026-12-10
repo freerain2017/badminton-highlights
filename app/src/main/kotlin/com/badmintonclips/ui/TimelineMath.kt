@@ -1,6 +1,7 @@
 package com.badmintonclips.ui
 
 import com.badmintonclips.domain.ClipInterval
+import kotlin.math.roundToInt
 
 data class TimelineSegment(
     val startFraction: Float,
@@ -31,4 +32,10 @@ object TimelineMath {
 
     fun totalClippedSeconds(intervals: List<ClipInterval>): Double =
         intervals.sumOf { it.durationSeconds }
+
+    /** 保留比例（百分比取整）：保留时长 / 原片总时长；总时长非法时返回 0。 */
+    fun keepPercent(clippedSeconds: Double, totalSeconds: Double): Int {
+        if (totalSeconds <= 0.0) return 0
+        return (clippedSeconds / totalSeconds * 100).roundToInt().coerceIn(0, 100)
+    }
 }

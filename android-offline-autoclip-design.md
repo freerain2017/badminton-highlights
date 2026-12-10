@@ -111,6 +111,24 @@
   - 需要 codec / bitrate / 是否 VFR 时，用 `MediaExtractor` 读 `MediaFormat`。
 - URI 持久化：`ContentResolver.takePersistableUriPermission()`，配合缓存键使用。
 
+#### 4.1.1 主页视频信息卡片（已实现）
+
+选完视频立即在主页展示封面与基本信息，**直接读 `content://` URI，不拷贝整个文件**（大视频秒开）：
+
+- `domain/VideoInfo`：纯数据（文件名、时长、原始宽高、旋转角、可选帧率/码率/大小）+ `displayWidth/displayHeight`（旋转 90/270 时宽高互换）+ `VideoInfoReader` 接口。
+- `data/MediaMetadataVideoInfoReader`：`MediaMetadataRetriever` 读元数据；`content://` 的文件名与大小走 `ContentResolver`（`OpenableColumns`），本地路径走 `File`；帧率由 `VIDEO_FRAME_COUNT / duration` 推算。
+- `data/MediaMetadataVideoThumbnailLoader`：取 1 秒处帧（避开黑场首帧）失败回落首帧，按 `maxWidth`（默认 640）等比缩小。
+- `ui/VideoInfoFormat`（纯逻辑，JVM 可测）+ `ui/VideoInfoCard`：封面 + 文件名 + 时长/分辨率/帧率/码率/大小三列网格；横屏封面 `Crop` 铺满、竖屏 `Fit` 保留全画面；卡片在 Idle/Processing/Result 全状态常驻，主页改为可滚动。
+
+#### 4.1.2 结果页「生成视频」卡片（已实现）
+
+处理完成后在结果页展示**成片**的封面与基本信息，复用 `VideoInfoCard`：
+
+- `ExportResult` 增加 `outputUri`；`UiState.Result` 增加 `outputUri`；`ClipJobRunner` 在导出成功后透传（无片段未导出时为 `null`）。
+- `MainActivity` 在结果态用 `LaunchedEffect(state)` 异步读成片（MediaStore `content://` URI）的 `VideoInfo` 与封面，状态变化时重置。
+- 结果页在页面顶部（统计卡之前）渲染「生成视频」标题 + 卡片（封面 testTag 为 `outputVideoCover`，与原视频卡片区分）。
+- 导出未发生（0 片段）或保存失败时不渲染该卡片。
+
 ### 4.2 分块抽帧
 
 **为何分块**：Python 侧注释已说明——先把整段视频压成 640 宽再 CenterCrop 会导致检出大幅下降；必须在**原分辨率**抽帧，由 `preprocess_image` 负责 Resize+Crop。分块 120s 是为了控制临时文件与内存。

@@ -11,5 +11,7 @@ sealed interface UiState {
         val intervals: List<ClipInterval>,
         val exportPlan: ExportPlan,
         val totalDurationSeconds: Double = 0.0,
+        /** 成片在 MediaStore 中的 URI；未导出（无片段）或未保存时为 null。 */
+        val outputUri: String? = null,
     ) : UiState
 }

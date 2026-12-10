@@ -20,6 +20,7 @@ class MediaCodecFrameExtractor : FrameExtractorAdapter {
         chunk: com.badmintonclips.domain.VideoChunk,
         fps: Int,
         outputDir: File,
+        onFrame: (com.badmintonclips.domain.ExtractedFrame) -> Unit,
     ): List<com.badmintonclips.domain.ExtractedFrame> {
         outputDir.mkdirs()
         val extractor = MediaExtractor()
@@ -75,13 +76,14 @@ class MediaCodecFrameExtractor : FrameExtractorAdapter {
                                 try {
                                     val jpeg = File(outputDir, "frame_${result.size}.jpg")
                                     imageToJpeg(image, jpeg)
-                                    result.add(
-                                        com.badmintonclips.domain.ExtractedFrame(
-                                            index = outputIndex++,
-                                            timestampSeconds = ptsUs / 1_000_000.0,
-                                            filePath = jpeg.absolutePath,
-                                        )
+                                    val frame = com.badmintonclips.domain.ExtractedFrame(
+                                        index = outputIndex++,
+                                        timestampSeconds = ptsUs / 1_000_000.0,
+                                        filePath = jpeg.absolutePath,
                                     )
+                                    result.add(frame)
+                                    // 写盘完成后回调，上层据此实时累计全局帧号。
+                                    onFrame(frame)
                                 } finally {
                                     image.close()
                                 }

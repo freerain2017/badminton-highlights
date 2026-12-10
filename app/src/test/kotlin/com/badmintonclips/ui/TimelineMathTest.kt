@@ -54,4 +54,23 @@ class TimelineMathTest {
 
         assertThat(TimelineMath.totalClippedSeconds(intervals)).isEqualTo(25.0)
     }
+
+    @Test
+    fun `given clipped and total when keep percent then rounded ratio`() {
+        assertThat(TimelineMath.keepPercent(25.0, 60.0)).isEqualTo(42)
+        assertThat(TimelineMath.keepPercent(30.0, 60.0)).isEqualTo(50)
+        assertThat(TimelineMath.keepPercent(1.0, 3.0)).isEqualTo(33)
+    }
+
+    @Test
+    fun `given invalid total when keep percent then zero`() {
+        assertThat(TimelineMath.keepPercent(10.0, 0.0)).isEqualTo(0)
+        assertThat(TimelineMath.keepPercent(10.0, -5.0)).isEqualTo(0)
+    }
+
+    @Test
+    fun `given out of range ratio when keep percent then clamped`() {
+        assertThat(TimelineMath.keepPercent(70.0, 60.0)).isEqualTo(100)
+        assertThat(TimelineMath.keepPercent(-1.0, 60.0)).isEqualTo(0)
+    }
 }

@@ -17,7 +17,15 @@ class FileCacheStorage(private val directory: File) : CacheStorage {
 
     override fun write(key: String, content: String) {
         directory.mkdirs()
-        fileFor(key).writeText(content, Charsets.UTF_8)
+        val target = fileFor(key)
+        // 先写临时文件再替换：避免写一半崩溃或并发读时读到手半截内容。
+        val temp = File(directory, "${target.name}.tmp")
+        temp.writeText(content, Charsets.UTF_8)
+        if (!temp.renameTo(target)) {
+            // Windows 等不允许覆盖已存在文件的文件系统回退为先删后改名。
+            target.delete()
+            temp.renameTo(target)
+        }
     }
 
     override fun delete(key: String) {

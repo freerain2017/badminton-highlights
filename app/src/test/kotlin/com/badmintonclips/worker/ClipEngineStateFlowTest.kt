@@ -59,6 +59,33 @@ class ClipEngineStateFlowTest {
     }
 
     @Test
+    fun `given extracting when run then reported frames are global and contiguous`() = runTest {
+        val storage = InMemoryStorage()
+        val extractor = FakeFrameExtractor()
+        val engine = ClipEngine(
+            frameExtractor = extractor,
+            classifier = FakeClassifier(),
+            cacheStorage = storage,
+        )
+        // 121s → 2 块，每块 2 帧（Fake），共 4 帧；已完成帧数应从 1 连续到 4。
+        engine.progress.test {
+            engine.run(videoPath = "/videos/a.mp4", durationSeconds = 121.0)
+
+            val extractingFrames = mutableListOf<Int>()
+            val inferencingFrames = mutableListOf<Int>()
+            for (i in 0 until 30) {
+                val item = awaitItem()
+                if (item is ClipProgress.Extracting) extractingFrames.add(item.currentFrame)
+                if (item is ClipProgress.Inferencing) inferencingFrames.add(item.currentFrame)
+                if (item is ClipProgress.Done) break
+            }
+            assertThat(extractingFrames).containsExactly(1, 2, 3, 4).inOrder()
+            assertThat(inferencingFrames).containsExactly(0, 1, 2, 3).inOrder()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `given cancelled when run then state is canceled`() = runTest {
         val engine = testEngine(cached = null)
         engine.cancel()
@@ -91,9 +118,30 @@ class ClipEngineStateFlowTest {
 
 class RecordingFrameExtractor : FrameExtractor {
     val extractedChunks = mutableListOf<VideoChunk>()
-    override fun extract(chunk: VideoChunk, fps: Int): List<ExtractedFrame> {
+    override fun extract(
+        chunk: VideoChunk,
+        fps: Int,
+        onFrame: (ExtractedFrame) -> Unit,
+    ): List<ExtractedFrame> {
         extractedChunks.add(chunk)
-        return listOf(ExtractedFrame(0, chunk.startSeconds, "/tmp/f.jpg"))
+        val frames = listOf(ExtractedFrame(0, chunk.startSeconds, "/tmp/f.jpg"))
+        frames.forEach(onFrame)
+        return frames
+    }
+}
+
+/** 每块产出 2 帧并逐帧回调，用于验证全局帧号累计。 */
+class FakeFrameExtractor : FrameExtractor {
+    override fun extract(
+        chunk: VideoChunk,
+        fps: Int,
+        onFrame: (ExtractedFrame) -> Unit,
+    ): List<ExtractedFrame> {
+        val frames = (0 until 2).map {
+            ExtractedFrame(it, chunk.startSeconds + it, "/tmp/f$it.jpg")
+        }
+        frames.forEach(onFrame)
+        return frames
     }
 }
 

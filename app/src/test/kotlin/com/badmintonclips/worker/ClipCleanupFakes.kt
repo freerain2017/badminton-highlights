@@ -51,9 +51,14 @@ class EventStorage(private val events: MutableList<String>) : CacheStorage {
 }
 
 class SingleFrameExtractor(private val onExtract: (VideoChunk) -> Unit = {}) : FrameExtractor {
-    override fun extract(chunk: VideoChunk, fps: Int): List<ExtractedFrame> {
+    override fun extract(
+        chunk: VideoChunk,
+        fps: Int,
+        onFrame: (ExtractedFrame) -> Unit,
+    ): List<ExtractedFrame> {
         onExtract(chunk)
         return listOf(ExtractedFrame(0, chunk.startSeconds, "/tmp/f.jpg"))
+            .also { it.forEach(onFrame) }
     }
 }
 

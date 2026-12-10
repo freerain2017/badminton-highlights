@@ -14,5 +14,6 @@ interface FrameExtractorAdapter {
         chunk: VideoChunk,
         fps: Int,
         outputDir: File,
+        onFrame: (ExtractedFrame) -> Unit = {},
     ): List<ExtractedFrame>
 }

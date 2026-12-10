@@ -27,7 +27,7 @@ class ClipViewModel(
     private val onModelSwitch: (MatchType) -> Unit = {},
     private val durationReader: VideoDurationReader = VideoDurationReader { 0.0 },
 ) {
-    private var currentMatchType: MatchType = MatchType.SINGLES
+    private var currentMatchType: MatchType = MatchType.DOUBLES
     private var lastVideoPath: String? = null
 
     private val _uiState = MutableStateFlow<UiState>(UiState.Idle)

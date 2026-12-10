@@ -85,7 +85,11 @@ class ClipViewModelTest {
         val vm = ClipViewModel(
             engine = ClipEngine(
                 object : FrameExtractor {
-                    override fun extract(chunk: VideoChunk, fps: Int) = emptyList<ExtractedFrame>()
+                    override fun extract(
+                        chunk: VideoChunk,
+                        fps: Int,
+                        onFrame: (ExtractedFrame) -> Unit,
+                    ) = emptyList<ExtractedFrame>()
                 },
                 object : PredictionClassifier {
                     override fun classify(imagePath: String) = ActionType.PLAY_BALL
@@ -130,8 +134,13 @@ class ClipViewModelTest {
             },
     ): ClipViewModel {
         val extractor = object : FrameExtractor {
-            override fun extract(chunk: VideoChunk, fps: Int): List<ExtractedFrame> =
+            override fun extract(
+                chunk: VideoChunk,
+                fps: Int,
+                onFrame: (ExtractedFrame) -> Unit,
+            ): List<ExtractedFrame> =
                 (0 until 20).map { ExtractedFrame(it, chunk.startSeconds + it, "/tmp/f.jpg") }
+                    .also { it.forEach(onFrame) }
         }
         val predictor = object : PredictionClassifier {
             override fun classify(imagePath: String): ActionType = classifier(imagePath)

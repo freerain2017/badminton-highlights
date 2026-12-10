@@ -47,8 +47,8 @@ class ClipForegroundService : Service() {
             ACTION_START -> {
                 val path = intent.getStringExtra(EXTRA_VIDEO_PATH)
                 val type = runCatching {
-                    MatchType.valueOf(intent.getStringExtra(EXTRA_MATCH_TYPE) ?: "SINGLES")
-                }.getOrDefault(MatchType.SINGLES)
+                    MatchType.valueOf(intent.getStringExtra(EXTRA_MATCH_TYPE) ?: "DOUBLES")
+                }.getOrDefault(MatchType.DOUBLES)
                 if (path != null) startJob(path, type)
             }
             ACTION_CANCEL -> {

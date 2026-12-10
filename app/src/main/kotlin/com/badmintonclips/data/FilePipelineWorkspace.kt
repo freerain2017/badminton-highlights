@@ -14,10 +14,11 @@ class FilePipelineWorkspace(
 
     fun chunkDir(index: Int): File = File(root, "chunk_$index")
 
-    fun exportFile(): File = File(root, "export.mp4")
+    /** 导出路径；首次安装或清除数据后根目录不存在，必须自建否则写入直接失败。 */
+    fun exportFile(): File = File(root, "export.mp4").also { root.mkdirs() }
 
     /** 输入副本与缓存同属工作区，sweepStale 才能按 TTL/数量回收。 */
-    fun inputFile(digest: String): File = File(root, "input_$digest.mp4")
+    fun inputFile(digest: String): File = File(root, "input_$digest.mp4").also { root.mkdirs() }
 
     /** 冷启动时只清必然无主的文件；输入副本和预测缓存要保留以支持断点续跑。 */
     fun prepareRun() {

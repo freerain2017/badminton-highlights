@@ -3,6 +3,7 @@ package com.badmintonclips.worker
 import com.badmintonclips.domain.CacheStorage
 import com.badmintonclips.domain.CachedPredictions
 import com.badmintonclips.domain.ClipProgress
+import com.badmintonclips.domain.FrameBudget
 import com.badmintonclips.domain.FrameExtractor
 import com.badmintonclips.domain.PredictedFrameInfo
 import com.badmintonclips.domain.PredictionCache
@@ -44,6 +45,9 @@ class ClipEngine(
         val plan = ResumePlanner.plan(durationSeconds, cached)
         val result = mutableListOf<PredictedFrameInfo>()
         result.addAll(plan.reusedPredictions)
+        val totalFrames = FrameBudget.totalFrames(durationSeconds, fps)
+        // 全局已抽帧数：缓存复用的预测也计入，保证续跑时进度单调不回退。
+        var extractedFrames = plan.reusedPredictions.size
 
         plan.chunks.forEach { chunk ->
             if (canceled) {
@@ -52,16 +56,33 @@ class ClipEngine(
             }
             if (chunk.index !in plan.pendingChunkIndices) return@forEach
 
-            _progress.value = ClipProgress.Extracting(chunk.index, plan.chunks.size)
             yield()
-            val frames = frameExtractor.extract(chunk, fps)
+            // 抽帧进度完全由逐帧回调驱动：块起点不单独上报，避免帧号重复造成进度跳变。
+            val frames = frameExtractor.extract(chunk, fps) { _ ->
+                if (!canceled) {
+                    // 回调发生在帧写盘之后，先自增再上报，N 帧完成时显示 N/N。
+                    extractedFrames++
+                    _progress.value = ClipProgress.Extracting(
+                        chunk = chunk.index,
+                        total = plan.chunks.size,
+                        currentFrame = extractedFrames,
+                        totalFrames = totalFrames,
+                    )
+                }
+            }
 
             frames.forEachIndexed { index, frame ->
                 if (canceled) {
                     cleanup.discardAllFrames()
                     return result
                 }
-                _progress.value = ClipProgress.Inferencing(chunk.index, plan.chunks.size, index)
+                _progress.value = ClipProgress.Inferencing(
+                    chunk = chunk.index,
+                    total = plan.chunks.size,
+                    frame = index,
+                    currentFrame = result.size,
+                    totalFrames = totalFrames,
+                )
                 yield()
                 result.add(
                     PredictedFrameInfo(

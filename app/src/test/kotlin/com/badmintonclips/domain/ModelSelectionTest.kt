@@ -44,6 +44,11 @@ class ModelSelectionTest {
 
         assertThat(config.matchType).isEqualTo(MatchType.DOUBLES)
     }
+
+    @Test
+    fun `given default clip config then match type is doubles`() {
+        assertThat(ClipConfig().matchType).isEqualTo(MatchType.DOUBLES)
+    }
 }
 
 class InMemoryTestStorage : CacheStorage {

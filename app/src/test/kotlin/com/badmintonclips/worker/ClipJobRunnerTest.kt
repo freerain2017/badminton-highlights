@@ -33,6 +33,39 @@ class ClipJobRunnerTest {
     }
 
     @Test
+    fun `given exporter returns output uri when run then result carries it`() = runTest {
+        val runner = ClipJobRunner(
+            engine = ClipEngine(fakeExtractor { }, fakeClassifier(), memoryStorage()),
+            segmentDetector = { listOf(SegmentInfo(ActionType.PLAY_BALL, 1.0, 15.0)) },
+            segmentBuilder = ClipSegmentBuilder(),
+            exportPlanner = ExportPlanner,
+            exporter = { ExportResult(true, outputUri = "content://media/external/video/media/42") },
+            durationReader = VideoDurationReader { 20.0 },
+        )
+
+        runner.run("/videos/a.mp4", matchType = MatchType.SINGLES)
+
+        val result = runner.state.value as UiState.Result
+        assertThat(result.outputUri).isEqualTo("content://media/external/video/media/42")
+    }
+
+    @Test
+    fun `given no segments when run then result has no output uri`() = runTest {
+        val runner = ClipJobRunner(
+            engine = ClipEngine(fakeExtractor { }, fakeClassifier(), memoryStorage()),
+            segmentDetector = { emptyList() },
+            segmentBuilder = ClipSegmentBuilder(),
+            exportPlanner = ExportPlanner,
+            exporter = { ExportResult(true, outputUri = "content://should/not/be/used") },
+            durationReader = VideoDurationReader { 20.0 },
+        )
+
+        runner.run("/videos/a.mp4", matchType = MatchType.SINGLES)
+
+        assertThat((runner.state.value as UiState.Result).outputUri).isNull()
+    }
+
+    @Test
     fun `given reader duration when run then engine chunks match duration`() = runTest {
         // 123 秒 → 2 个 chunk（0-120, 120-123），用 extractor 记录 chunk 数验证
         var chunkCount = 0
@@ -93,9 +126,14 @@ class ClipJobRunnerTest {
     )
 
     private fun fakeExtractor(onExtract: () -> Unit) = object : FrameExtractor {
-        override fun extract(chunk: VideoChunk, fps: Int): List<ExtractedFrame> {
+        override fun extract(
+            chunk: VideoChunk,
+            fps: Int,
+            onFrame: (ExtractedFrame) -> Unit,
+        ): List<ExtractedFrame> {
             onExtract()
             return (0 until 20).map { ExtractedFrame(it, chunk.startSeconds + it, "/tmp/f.jpg") }
+                .also { it.forEach(onFrame) }
         }
     }
 

@@ -35,10 +35,14 @@ class FrameExtractionContractTest {
 class FakeFrameExtractor : FrameExtractor {
     val calls = mutableListOf<VideoChunk>()
 
-    override fun extract(chunk: VideoChunk, fps: Int): List<ExtractedFrame> {
+    override fun extract(
+        chunk: VideoChunk,
+        fps: Int,
+        onFrame: (ExtractedFrame) -> Unit,
+    ): List<ExtractedFrame> {
         calls.add(chunk)
         return FrameTimeline.timestamps(chunk, fps).mapIndexed { index, seconds ->
             ExtractedFrame(index = index, timestampSeconds = seconds, filePath = "/tmp/f_$index.jpg")
-        }
+        }.also { it.forEach(onFrame) }
     }
 }

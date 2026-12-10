@@ -3,8 +3,11 @@ package com.badmintonclips.ui
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.badmintonclips.domain.ClipInterval
@@ -135,7 +138,51 @@ class MainScreenTest {
     }
 
     @Test
-    fun resultScreenShowsSegmentCount() {
+    fun idleWithoutVideoHasSinglePrimaryActionSelectVideo() {
+        composeRule.setContent {
+            MainScreen(state = UiState.Idle, onSelectVideo = {}, onProcess = {}, onCancel = {})
+        }
+
+        composeRule.onAllNodesWithTag("primaryAction").assertCountEquals(1)
+        composeRule.onNodeWithTag("primaryAction").assertTextEquals("选择视频")
+    }
+
+    @Test
+    fun idleWithVideoHasSinglePrimaryActionProcess() {
+        composeRule.setContent {
+            MainScreen(
+                state = UiState.Idle,
+                videoSelected = true,
+                onSelectVideo = {},
+                onProcess = {},
+                onCancel = {},
+            )
+        }
+
+        composeRule.onAllNodesWithTag("primaryAction").assertCountEquals(1)
+        composeRule.onNodeWithTag("primaryAction").assertTextEquals("开始处理")
+        composeRule.onAllNodesWithText("选择视频").assertCountEquals(0)
+    }
+
+    @Test
+    fun processingHasSinglePrimaryActionCancel() {
+        composeRule.setContent {
+            MainScreen(
+                state = UiState.Processing(ClipProgress.Detecting()),
+                videoSelected = true,
+                onSelectVideo = {},
+                onProcess = {},
+                onCancel = {},
+            )
+        }
+
+        composeRule.onAllNodesWithTag("primaryAction").assertCountEquals(1)
+        composeRule.onNodeWithTag("primaryAction").assertTextEquals("取消")
+    }
+
+    @Test
+    fun resultScreenShowsViewResultEntry() {
+        var viewed = false
         composeRule.setContent {
             MainScreen(
                 state = UiState.Result(
@@ -148,9 +195,30 @@ class MainScreenTest {
                 onSelectVideo = {},
                 onProcess = {},
                 onCancel = {},
+                onViewResult = { viewed = true },
             )
         }
 
-        composeRule.onNodeWithText("共 2 个片段").assertIsDisplayed()
+        composeRule.onNodeWithTag("viewResult").assertIsDisplayed().performClick()
+
+        assertThat(viewed).isTrue()
+    }
+
+    @Test
+    fun clickingHistoryEntryInvokesCallback() {
+        var opened = false
+        composeRule.setContent {
+            MainScreen(
+                state = UiState.Idle,
+                onSelectVideo = {},
+                onProcess = {},
+                onCancel = {},
+                onOpenHistory = { opened = true },
+            )
+        }
+
+        composeRule.onNodeWithTag("openHistory").assertIsDisplayed().performClick()
+
+        assertThat(opened).isTrue()
     }
 }

@@ -6,6 +6,8 @@ import com.badmintonclips.domain.VideoExporter
 data class ExportResult(
     val success: Boolean,
     val error: String? = null,
+    /** 成片在 MediaStore 中的 URI（content://…）；未导出或未保存时为 null。 */
+    val outputUri: String? = null,
 )
 
 /** 导出编排：包装 VideoExporter，统一异常与进度语义。 */

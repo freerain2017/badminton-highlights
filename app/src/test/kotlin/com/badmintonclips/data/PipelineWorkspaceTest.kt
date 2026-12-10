@@ -99,6 +99,30 @@ class PipelineWorkspaceTest {
         assertThat(recentInputs.filter { it.exists() }).containsExactly(recentInputs.last())
     }
 
+    @Test
+    fun `input file is writable when workspace root does not exist yet`() {
+        // 首次安装 / 清除数据后 cache/pipeline 目录并不存在，写输入副本前必须自建。
+        val root = File(tempDir(), "pipeline")
+
+        val input = FilePipelineWorkspace(root).inputFile("abc123")
+
+        input.outputStream().use { it.write("video".toByteArray()) }
+
+        assertThat(input.exists()).isTrue()
+        assertThat(root.exists()).isTrue()
+    }
+
+    @Test
+    fun `export file is writable when workspace root does not exist yet`() {
+        val root = File(tempDir(), "pipeline")
+
+        val export = FilePipelineWorkspace(root).exportFile()
+
+        export.outputStream().use { it.write("video".toByteArray()) }
+
+        assertThat(export.exists()).isTrue()
+    }
+
     private fun tempDir(): File = createTempDirectory("pipeline-workspace-").toFile().also {
         it.deleteOnExit()
     }

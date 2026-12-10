@@ -46,13 +46,14 @@ class ClipJobRunner(
     private val onModelSwitch: (MatchType) -> Unit = {},
     private val onProgress: (UiState) -> Unit = {},
     private val cleanup: PipelineCleanup = NoOpPipelineCleanup,
+    initialMatchType: MatchType = MatchType.DOUBLES,
 ) : JobRunner {
 
     private val _state = MutableStateFlow<UiState>(UiState.Idle)
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     @Volatile
-    private var currentMatchType: MatchType = MatchType.DOUBLES
+    private var currentMatchType: MatchType = initialMatchType
 
     @Volatile
     private var lastVideoPath: String? = null

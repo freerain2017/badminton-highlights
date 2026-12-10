@@ -1,5 +1,6 @@
 package com.badmintonclips.worker
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -8,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.badmintonclips.R
 import com.badmintonclips.domain.MatchType
@@ -33,6 +35,9 @@ class ClipForegroundService : Service() {
 
     @Volatile
     private var activeJob: Job? = null
+
+    // 锁屏后 CPU 仍需跑抽帧与推理：前台 Service 只保证进程存活，不阻止设备休眠。
+    private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -75,6 +80,7 @@ class ClipForegroundService : Service() {
         // 每个新任务从零累计步骤进度，避免复用上一趟（或上次失败任务）的帧数。
         coordinator.resetStepMemory()
         updateNotification("分析中")
+        acquireWakeLock()
         activeJob = serviceScope.launch {
             try {
                 runner.run(path, matchType)
@@ -95,10 +101,30 @@ class ClipForegroundService : Service() {
                 activeRunner = null
                 activeJob = null
                 coordinator.jobActive = false
+                releaseWakeLock()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
         }
+    }
+
+    /** 任务期间持有 CPU WakeLock，避免锁屏后设备休眠把抽帧/推理挂起。 */
+    @SuppressLint("WakelockTimeout")
+    @Synchronized
+    private fun acquireWakeLock() {
+        if (wakeLock != null) return
+        val powerManager = getSystemService(PowerManager::class.java)
+        wakeLock = powerManager
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BadmintonClips:clipJob")
+            .apply { acquire() }
+    }
+
+    /** 任务 finally 与 onDestroy 都可能调用；先置空再 release，避免并发时重复释放。 */
+    @Synchronized
+    private fun releaseWakeLock() {
+        val lock = wakeLock ?: return
+        wakeLock = null
+        if (lock.isHeld) lock.release()
     }
 
     private fun createChannel() {
@@ -124,6 +150,8 @@ class ClipForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        // 兜底：Service 被系统销毁时不让 WakeLock 泄漏。
+        releaseWakeLock()
         serviceScope.cancel()
         super.onDestroy()
     }

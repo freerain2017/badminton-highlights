@@ -181,6 +181,84 @@ class MainScreenTest {
     }
 
     @Test
+    fun clickingCancelDuringProcessingAsksForConfirmation() {
+        var canceled = false
+        composeRule.setContent {
+            MainScreen(
+                state = UiState.Processing(ClipProgress.Extracting(chunk = 0, total = 1)),
+                videoSelected = true,
+                onSelectVideo = {},
+                onProcess = {},
+                onCancel = { canceled = true },
+            )
+        }
+
+        composeRule.onNodeWithTag("primaryAction").performClick()
+
+        composeRule.onNodeWithText("取消处理？").assertIsDisplayed()
+        assertThat(canceled).isFalse()
+    }
+
+    @Test
+    fun confirmingCancelDialogInvokesCancelCallback() {
+        var canceled = false
+        composeRule.setContent {
+            MainScreen(
+                state = UiState.Processing(ClipProgress.Extracting(chunk = 0, total = 1)),
+                videoSelected = true,
+                onSelectVideo = {},
+                onProcess = {},
+                onCancel = { canceled = true },
+            )
+        }
+
+        composeRule.onNodeWithTag("primaryAction").performClick()
+        composeRule.onNodeWithTag("confirmCancel").performClick()
+
+        assertThat(canceled).isTrue()
+        composeRule.onAllNodesWithText("取消处理？").assertCountEquals(0)
+    }
+
+    @Test
+    fun dismissingCancelDialogKeepsProcessing() {
+        var canceled = false
+        composeRule.setContent {
+            MainScreen(
+                state = UiState.Processing(ClipProgress.Extracting(chunk = 0, total = 1)),
+                videoSelected = true,
+                onSelectVideo = {},
+                onProcess = {},
+                onCancel = { canceled = true },
+            )
+        }
+
+        composeRule.onNodeWithTag("primaryAction").performClick()
+        composeRule.onNodeWithTag("dismissCancel").performClick()
+
+        assertThat(canceled).isFalse()
+        composeRule.onAllNodesWithText("取消处理？").assertCountEquals(0)
+    }
+
+    @Test
+    fun cancelOnFailedStateSkipsConfirmation() {
+        var canceled = false
+        composeRule.setContent {
+            MainScreen(
+                state = UiState.Processing(ClipProgress.Failed("导出失败")),
+                videoSelected = true,
+                onSelectVideo = {},
+                onProcess = {},
+                onCancel = { canceled = true },
+            )
+        }
+
+        composeRule.onNodeWithTag("primaryAction").performClick()
+
+        assertThat(canceled).isTrue()
+        composeRule.onAllNodesWithText("取消处理？").assertCountEquals(0)
+    }
+
+    @Test
     fun resultScreenShowsViewResultEntry() {
         var viewed = false
         composeRule.setContent {

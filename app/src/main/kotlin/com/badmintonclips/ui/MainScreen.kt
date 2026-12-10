@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +20,11 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -68,6 +74,12 @@ fun MainScreen(
     /** 进入历史记录列表。 */
     onOpenHistory: () -> Unit = {},
 ) {
+    // 取消会中止正在跑的流水线，误触代价高；运行中先弹确认，终态（失败/已取消）直接放行。
+    var showCancelConfirm by rememberSaveable { mutableStateOf(false) }
+    // 状态离开处理中（完成/失败/取消/回到空闲）时复位，避免残留的 true 让下次处理自动弹确认框。
+    LaunchedEffect(state) {
+        if (state !is UiState.Processing) showCancelConfirm = false
+    }
     MaterialTheme {
         Column(
             modifier = Modifier
@@ -119,9 +131,59 @@ fun MainScreen(
             }
 
             // 任一状态只有一个主操作：避免原实现里「选择视频 / 开始处理」双按钮并存造成的选择负担。
-            PrimaryActionRow(state, videoSelected, preparing, onSelectVideo, onProcess, onCancel)
+            PrimaryActionRow(
+                state = state,
+                videoSelected = videoSelected,
+                preparing = preparing,
+                onSelectVideo = onSelectVideo,
+                onProcess = onProcess,
+                onCancel = {
+                    val progress = (state as? UiState.Processing)?.progress
+                    if (progress != null && progress.isRunning()) {
+                        showCancelConfirm = true
+                    } else {
+                        onCancel()
+                    }
+                },
+            )
+        }
+
+        if (showCancelConfirm && state is UiState.Processing) {
+            AlertDialog(
+                onDismissRequest = { showCancelConfirm = false },
+                title = { Text("取消处理？") },
+                text = {
+                    Text(
+                        "当前处理将立即停止，本次不会生成片段。" +
+                            "已完成的预测缓存会保留，下次开始处理可从断点继续。",
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showCancelConfirm = false
+                            onCancel()
+                        },
+                        modifier = Modifier.testTag("confirmCancel"),
+                    ) { Text("停止处理") }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showCancelConfirm = false },
+                        modifier = Modifier.testTag("dismissCancel"),
+                    ) { Text("继续处理") }
+                },
+            )
         }
     }
+}
+
+/** 仍在推进的阶段才需要取消确认；完成/失败/取消等终态直接放行。 */
+internal fun ClipProgress.isRunning(): Boolean = when (this) {
+    is ClipProgress.Extracting, is ClipProgress.Inferencing,
+    is ClipProgress.Detecting, is ClipProgress.Exporting -> true
+    ClipProgress.Idle, is ClipProgress.Done, is ClipProgress.Failed,
+    ClipProgress.Canceled -> false
 }
 
 @Composable

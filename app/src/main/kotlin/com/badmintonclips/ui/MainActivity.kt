@@ -3,12 +3,14 @@ package com.badmintonclips.ui
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +60,8 @@ class MainActivity : ComponentActivity() {
     private var selectedUri by mutableStateOf<Uri?>(null)
     private var preparing by mutableStateOf(false)
     private var videoPreview by mutableStateOf<VideoPreview?>(null)
+    /** 比赛模式：放在 Activity 级，旋转重建时随 Bundle 恢复，避免界面重置回双打。 */
+    private var matchTypeUi by mutableStateOf(MatchTypeUi.DOUBLES)
     private var previewJob: Job? = null
     private lateinit var pipelineWorkspace: FilePipelineWorkspace
     private lateinit var history: ClipHistoryRepository
@@ -70,12 +74,37 @@ class MainActivity : ComponentActivity() {
         copyModelAssets()
         // 历史记录放 filesDir 而非 cacheDir：重启后仍可回看。
         history = ClipHistoryRepository(FileCacheStorage(File(filesDir, "history")))
-        registerRunner()
+        // 旋转等配置变更会重建 Activity：先解析 Bundle 中的视频 URI 与比赛模式，
+        // 用恢复的模式决定初始模型，避免先加载双打再替换为单打。
+        val restoredUri = savedInstanceState?.getString(KEY_SELECTED_URI)?.let(Uri::parse)
+        val restoredType = savedInstanceState?.getString(KEY_MATCH_TYPE)
+            ?.let { name -> MatchTypeUi.entries.firstOrNull { it.name == name } }
+        if (restoredType != null) {
+            matchTypeUi = restoredType
+        }
+        registerRunner(matchTypeUi.toDomain())
+        // 已选视频需恢复选择并重新读取信息与封面，否则重建后视频信息卡片会消失。
+        if (restoredUri != null) {
+            selectedUri = restoredUri
+            loadPreview(restoredUri)
+        }
 
         setContent {
             val state by coordinator.state.collectAsState()
+            // 处理期间保持屏幕常亮；锁屏后的 CPU 不休眠由前台 Service 的 WakeLock 保障。
+            // 失败/取消等终态仍包装在 Processing 中，按运行态判断，保证屏幕能自动熄灭。
+            val processing = (state as? UiState.Processing)?.progress?.isRunning() == true
+            DisposableEffect(processing) {
+                if (processing) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+                onDispose {
+                    if (processing) {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                }
+            }
             val stepMemory by coordinator.stepMemory.collectAsState()
-            var matchTypeUi by remember { mutableStateOf(MatchTypeUi.DOUBLES) }
             var outputPreview by remember { mutableStateOf<VideoPreview?>(null) }
             var showResult by rememberSaveable { mutableStateOf(false) }
             var showHistory by remember { mutableStateOf(false) }
@@ -263,6 +292,11 @@ class MainActivity : ComponentActivity() {
      */
     private fun onVideoPicked(uri: Uri) {
         selectedUri = uri
+        loadPreview(uri)
+    }
+
+    /** 读取视频信息与封面帧；Activity 重建恢复选中状态时复用，保证信息卡片能重新展示。 */
+    private fun loadPreview(uri: Uri) {
         videoPreview = null
         previewJob?.cancel()
         previewJob = lifecycleScope.launch {
@@ -281,9 +315,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun registerRunner() {        val ncnn = NcnnClassifier(this).also { classifier = it }
-        // 缺省双打：初始必须加载 doubles 模型，否则界面显示双打但实际跑 singles。
-        loadModel(ncnn, MatchType.DOUBLES)
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // selectedUri 与比赛模式不在 Compose 状态里，必须手动保存，否则旋转重建后会丢失。
+        selectedUri?.let { outState.putString(KEY_SELECTED_URI, it.toString()) }
+        outState.putString(KEY_MATCH_TYPE, matchTypeUi.name)
+    }
+
+    private fun registerRunner(initialMatchType: MatchType) {
+        val ncnn = NcnnClassifier(this).also { classifier = it }
+        // 初始模型必须与界面恢复的比赛模式一致，否则显示单打却用双打模型推理。
+        loadModel(ncnn, initialMatchType)
 
         val workDir = File(cacheDir, "pipeline")
         val workspace = FilePipelineWorkspace(workDir).also { pipelineWorkspace = it }
@@ -347,6 +389,7 @@ class MainActivity : ComponentActivity() {
                 coordinator.updateState(it)
             },
             cleanup = workspace,
+            initialMatchType = initialMatchType,
         ).also { runnerHolder[0] = it }
     }
 
@@ -398,5 +441,13 @@ class MainActivity : ComponentActivity() {
             throw e
         }
         return out.absolutePath
+    }
+
+    private companion object {
+        /** Activity 重建（如旋转）时恢复已选视频 URI 的 Bundle key。 */
+        const val KEY_SELECTED_URI = "selectedVideoUri"
+
+        /** Activity 重建（如旋转）时恢复比赛模式的 Bundle key。 */
+        const val KEY_MATCH_TYPE = "matchType"
     }
 }

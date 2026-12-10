@@ -1,6 +1,7 @@
 package com.badmintonclips.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -60,6 +61,39 @@ class MatchTypeSwitchTest {
 
         composeRule.onNodeWithText("双打").assertIsSelected()
         composeRule.onNodeWithText("单打").assertIsNotSelected()
+    }
+
+    @Test
+    fun processingDisablesMatchTypeSwitch() {
+        composeRule.setContent {
+            MainScreen(
+                state = UiState.Processing(
+                    ClipProgress.Extracting(chunk = 0, total = 1, currentFrame = 1, totalFrames = 10)
+                ),
+                onSelectVideo = {},
+                onProcess = {},
+                onCancel = {},
+            )
+        }
+
+        composeRule.onNodeWithText("单打").assertIsNotEnabled()
+        composeRule.onNodeWithText("双打").assertIsNotEnabled()
+    }
+
+    @Test
+    fun preparingDisablesMatchTypeSwitch() {
+        composeRule.setContent {
+            MainScreen(
+                state = UiState.Idle,
+                preparing = true,
+                onSelectVideo = {},
+                onProcess = {},
+                onCancel = {},
+            )
+        }
+
+        composeRule.onNodeWithText("单打").assertIsNotEnabled()
+        composeRule.onNodeWithText("双打").assertIsNotEnabled()
     }
 
     @Test

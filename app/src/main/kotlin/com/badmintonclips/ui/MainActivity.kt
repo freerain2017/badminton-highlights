@@ -214,8 +214,12 @@ class MainActivity : ComponentActivity() {
                     preparing = preparing,
                     matchType = matchTypeUi,
                     onMatchTypeChange = {
-                        matchTypeUi = it
-                        (coordinator.runner as? ClipJobRunner)?.setMatchType(it.toDomain())
+                        // 与 UI 的禁用状态双保险：任务已开始或正在准备时忽略切换，
+                        // 避免中途替换推理模型、清空正在使用的预测缓存。
+                        if (state !is UiState.Processing && !preparing) {
+                            matchTypeUi = it
+                            (coordinator.runner as? ClipJobRunner)?.setMatchType(it.toDomain())
+                        }
                     },
                     onSelectVideo = { pickVideo.launch("video/*") },
                     onProcess = startProcessing,

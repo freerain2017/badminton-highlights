@@ -88,7 +88,12 @@ fun MainScreen(
             // 选中视频后，封面与基本信息在所有状态下常驻（含处理中），便于对照原片。
             videoPreview?.let { VideoInfoCard(it, onPlay = onPlayVideo) }
 
-            MatchTypeSelector(matchType, onMatchTypeChange)
+            // 处理中/准备中锁定比赛模式：切换会替换推理模型并清缓存，污染正在跑的任务。
+            MatchTypeSelector(
+                current = matchType,
+                onChange = onMatchTypeChange,
+                enabled = state !is UiState.Processing && !preparing,
+            )
 
             when (state) {
                 UiState.Idle -> Unit
@@ -157,6 +162,7 @@ private fun PrimaryActionRow(
 private fun MatchTypeSelector(
     current: MatchTypeUi,
     onChange: (MatchTypeUi) -> Unit,
+    enabled: Boolean = true,
 ) {
     val options = listOf(MatchTypeUi.SINGLES to "单打", MatchTypeUi.DOUBLES to "双打")
     Text("比赛模式", style = MaterialTheme.typography.labelLarge)
@@ -166,6 +172,7 @@ private fun MatchTypeSelector(
             SegmentedButton(
                 selected = isSelected,
                 onClick = { onChange(type) },
+                enabled = enabled,
                 shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
                 // 显式写入 selected 语义，保证仪表化测试与无障碍读屏都能识别当前选项。
                 modifier = Modifier.semantics { selected = isSelected },

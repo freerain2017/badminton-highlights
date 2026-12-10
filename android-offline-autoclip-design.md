@@ -1,6 +1,6 @@
 # 原生 Android 离线羽毛球视频自动剪辑 App — 技术方案
 
-> 版本：v2.4 · 日期：2026-12-05
+> 版本：v2.5 · 日期：2026-12-10（新增 §12 发布与分发；工程结构补 `scripts/`）
 > 目标：完全离线运行的原生 Android App，从本地大视频中自动识别并保留羽毛球「打球中」片段，合并导出成片。
 > **工程约束：本项目遵循 TDD（测试驱动开发）。所有实现必须先写失败测试，再写实现至通过，最后重构。详见 §9。**
 
@@ -424,6 +424,11 @@ app/
 │   ├── test/            # JVM 单测：domain 纯逻辑，TDD 主战场
 │   └── androidTest/     # Robolectric/Instrumentation：JNI parity、导出、UI
 └── build.gradle.kts
+scripts/                 # 发布流水线（构建→签名→上传→博客更新，见 §12）
+├── release_publish.py
+├── release_config.yaml          # 本地配置（不入库）
+├── release_config.example.yaml  # 配置模板
+└── test_release_publish.py      # 发布脚本单测（9 例）
 ```
 
 主要依赖：
@@ -543,9 +548,54 @@ implementation("androidx.activity:activity-compose:1.x")
 
 ---
 
-## 12. 待确认事项
+## 12. 发布与分发（Release & Publish）
 
-1. **目标最低 Android 版本**（影响前台服务类型、MediaStore 适配策略）。
-2. ~~**模型文件是否已就绪**~~ **已解决**：三件套已下载至 `assets/ncnn_models/badminton/{singles,doubles}/`，sha 校验通过（见 §4.3.1）。剩余待决策：AGPL-3.0 许可证的分发合规策略。
+### 12.1 一键发布脚本
+
+`scripts/release_publish.py` 串起「构建 → 签名校验 → 上传 → 博客更新 → 公开核验」，设计目标是**幂等**：重复运行只替换受控区块，不叠加内容、不覆盖人工撰写的正文。
+
+| 阶段 | 做法 | 失败即中断的校验 |
+|---|---|---|
+| 构建 | `gradle -p app assembleRelease -I <signing-init> --no-daemon`，签名配置由临时 init script 从 `app/local.properties` 读取（不改动受版本控制的 `build.gradle.kts`） | 产物存在 |
+| 签名 | `apksigner verify --print-certs`，要求 v2 scheme | `Verifies` + `Verified using v2 scheme` 必须出现 |
+| 上传 | `ssh mkdir -p` → `scp` → 远端 `sha256sum` | 本地/远端 SHA-256 必须一致 |
+| 文章 | Django admin 登录（CookieJar + CSRF + Referer/Origin）→ 读取原表单 → 替换下载区块 → POST 保存 | 登录成功、CSRF 存在、字段齐全 |
+| 核验 | 公开页含下载链接与 SHA-256；下载 URL 发 Range 请求返回 APK 魔数 `PK` | 公开页 200、Range 200/206 |
+
+配置在 `scripts/release_config.yaml`（复制自 `release_config.example.yaml`），密码通过 `${FREERAIN_ADMIN_PASSWORD}` 从环境变量注入，**不得写入入库文件**。keystore（`*.jks`）与 `app/local.properties` 均已在 `.gitignore` 中排除。
+
+**用法**
+
+```bash
+FREERAIN_ADMIN_PASSWORD=xxx python3 scripts/release_publish.py              # 全流程
+python3 scripts/release_publish.py --dry-run                     # 预演，不产生副作用
+python3 scripts/release_publish.py --skip-build                  # 复用现有 APK
+python3 scripts/release_publish.py --skip-build --skip-upload    # 仅更新文章
+python3 scripts/release_publish.py --offline                     # Gradle 离线模式
+```
+
+**幂等机制**：正文下载区块用 `<!-- AUTOCLIP_DOWNLOAD_START/END -->` 包裹；若博客渲染器剥离 HTML 注释（实测 freerain.cloud 会剥离），回退到按 `## 下载安装` 标题切割替换。摘要的「文末可下载 APK 安装包。」最多追加一次。已验证连续两次运行后标题/SHA/链接各仅 1 处。
+
+**测试**：`python3 -m unittest discover -s scripts -p "test_*.py"`，覆盖区块注入/替换/幂等、表单字段提取、payload 覆盖、配置解析、SHA-256、摘要幂等，共 9 例。发布脚本同样遵循 TDD：测试先行。
+
+### 12.2 当前发布物
+
+- 版本：`v0.1.0`，`versionCode=1`，`minSdk=24`（Android 7.0+），ABI `arm64-v8a` / `x86_64`。
+- APK：`badminton-highlights-release.apk`，约 62 MB，自签名（RSA 2048，v2 scheme）。
+- 托管：`https://www.freerain.cloud/media/downloads/badminton-highlights-release.apk`（nginx `location /media/`，`application/octet-stream`，支持 Range）。
+- 对外文章：
+  - 功能卖点版：https://www.freerain.cloud/article/badminton-offline-auto-clip/ （含下载区块）
+  - 场景叙事版：https://www.freerain.cloud/article/badminton-clip-story-from-court/
+
+### 12.3 分发合规提醒
+
+模型与算法来源 `hhoao/huji` 为 **AGPL-3.0**（Ultralytics），当前已公开提供 APK 下载，进入分发范畴，触发对应开源义务；个人本地使用不受影响。**正式对外推广前须完成许可证决策**（见 §13 第 2 项与 `competitive-analysis.md` §8.4）。发布脚本本身不含许可证判断，不会自动阻断分发。
+
+---
+
+## 13. 待确认事项
+
+1. ~~**目标最低 Android 版本**~~ **已确定**：minSdk=24（Android 7.0），见 §12.2。
+2. ~~**模型文件是否已就绪**~~ **已解决**：三件套已下载至 `assets/ncnn_models/badminton/{singles,doubles}/`，sha 校验通过（见 §4.3.1）。**已公开分发 APK，AGPL-3.0 合规决策成为发布阻塞项**，见 §12.3。
 3. **导出画质策略**：优先 remux（快、无损、切点对齐到关键帧）还是精确裁剪（慢、切点精确）。
 4. **是否需要精彩球（great ball）二次筛选**：现有代码支持按 `minimum_duration_great_ball` 拆分输出。

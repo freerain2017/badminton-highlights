@@ -1,0 +1,25 @@
+# Release publish configuration — copy to release_config.yaml and adjust paths.
+# Secrets are read from environment variables; never put real passwords here.
+
+project_dir: D:/qy-workspace/badminton-highlights
+app_dir: D:/qy-workspace/badminton-highlights/app
+gradle: D:/qy-workspace/badminton-highlights/.tools/gradle-8.10.2/bin/gradle
+java_home: C:/Program Files/Microsoft/jdk-17.0.21.103-hotspot
+apksigner: D:/qy-workspace/badminton-highlights/.tools/android-sdk/build-tools/36.0.0/apksigner.bat
+signing_init: D:/qy-workspace/badminton-highlights/.tools/release-signing.init.gradle
+
+apk_name: badminton-highlights-release.apk
+version: v0.1.0
+min_android: "7.0"
+size_text: 62 MB
+
+ssh_user: ubuntu
+ssh_host: www.freerain.cloud
+remote_dir: /home/ubuntu/rice-noodles-shop/backend/media/downloads
+base_url: https://www.freerain.cloud
+
+article_id: "14"
+slug: badminton-offline-auto-clip
+public_url: https://www.freerain.cloud/article/badminton-offline-auto-clip/
+admin_username: admin
+admin_password: ${FREERAIN_ADMIN_PASSWORD}

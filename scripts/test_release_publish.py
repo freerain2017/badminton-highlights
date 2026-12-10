@@ -1,0 +1,171 @@
+"""Unit tests for the release publish script (pure helpers only, no network)."""
+
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from release_publish import (  # noqa: E402
+    DOWNLOAD_END,
+    DOWNLOAD_START,
+    build_download_markdown,
+    append_download_note,
+    build_form_payload,
+    extract_article_fields,
+    parse_config,
+    replace_download_section,
+    sha256_file,
+)
+
+ORIGINAL_ARTICLE = (
+    "打完球，精彩对打常只占录像一小部分。这款离线安卓 App 用端侧 AI 逐帧识别"
+    "打球片段，跳过捡球与间歇，自动合并导出成片。大视频不卡顿，单双打都支持，"
+    "飞行模式也能用；视频不出手机，隐私有保障。想快速拿到打球集锦的球友，值得一试。"
+)
+
+LEGACY_SECTION = """
+
+---
+
+## 下载安装
+
+**v0.1.0 · Android 7.0 及以上 · 约 62 MB**
+
+[⬇ 下载 APK 安装包](https://www.freerain.cloud/media/downloads/badminton-highlights-release.apk)
+
+首次安装需在系统设置中允许「安装未知来源应用」。
+
+- 文件：`badminton-highlights-release.apk`
+- SHA-256：`oldsum`
+"""
+
+EDIT_HTML = """<html><form action="/admin/blog/article/14/change/" method="post">
+<input type="hidden" name="csrfmiddlewaretoken" value="TOKEN123">
+<input type="text" name="title" value="羽毛球爱好者的福音" id="id_title">
+<input type="text" name="slug" value="badminton-offline-auto-clip">
+<input type="text" name="published_at_0" value="2026/12/10">
+<input type="text" name="published_at_1" value="17:34">
+<textarea name="summary" cols="40" rows="10">摘要文本</textarea>
+<textarea name="content" cols="40" rows="10">
+%s
+</textarea>
+<select name="status" id="id_status">
+<option value="draft">草稿</option>
+<option value="published" selected>已发布</option>
+</select>
+<select name="author" id="id_author"><option value="1" selected>admin</option></select>
+<select name="category" id="id_category"><option value="5" selected>智慧运动</option></select>
+<input type="checkbox" name="is_top" id="id_is_top">
+</form></html>""" % (ORIGINAL_ARTICLE + LEGACY_SECTION)
+
+
+class ReplaceDownloadSectionTest(unittest.TestCase):
+    def test_absent_marker_appends_once(self):
+        section = build_download_markdown(
+            version="v0.1.0", min_android="7.0", size_text="62 MB",
+            url="https://example.com/a.apk", sha256="abc123",
+        )
+        result = replace_download_section(ORIGINAL_ARTICLE, section)
+        self.assertIn(DOWNLOAD_START, result)
+        self.assertIn(DOWNLOAD_END, result)
+        self.assertTrue(result.startswith(ORIGINAL_ARTICLE))
+        self.assertEqual(result.count(DOWNLOAD_START), 1)
+
+    def test_legacy_section_is_removed_not_stacked(self):
+        """Current published article has a plain '## 下载安装' section with no markers."""
+        section = build_download_markdown(
+            version="v0.1.1", min_android="7.0", size_text="63 MB",
+            url="https://example.com/b.apk", sha256="newsum",
+        )
+        result = replace_download_section(ORIGINAL_ARTICLE + LEGACY_SECTION, section)
+        self.assertNotIn("oldsum", result)
+        self.assertIn("newsum", result)
+        self.assertEqual(result.count("## 下载安装"), 1)
+        self.assertEqual(result.count(DOWNLOAD_START), 1)
+
+    def test_existing_markers_replaced_and_idempotent(self):
+        first = build_download_markdown("v1", "7.0", "1 MB", "u1", "h1")
+        second = build_download_markdown("v2", "7.0", "2 MB", "u2", "h2")
+        content = replace_download_section(ORIGINAL_ARTICLE, first)
+        updated = replace_download_section(content, second)
+        self.assertNotIn("h1", updated)
+        self.assertIn("h2", updated)
+        self.assertEqual(updated, replace_download_section(updated, second))
+
+    def test_build_markdown_contains_required_facts(self):
+        md = build_download_markdown("v0.1.0", "7.0", "62 MB", "https://x/app.apk", "deadbeef")
+        for token in ("v0.1.0", "Android 7.0", "62 MB", "https://x/app.apk", "deadbeef"):
+            self.assertIn(token, md)
+
+
+class ParseConfigTest(unittest.TestCase):
+    def test_yaml_style_simple_config(self):
+        text = """
+project_dir: D:/repo/app
+article_id: "14"
+slug: badminton-offline-auto-clip
+version: v0.1.0
+ssh_host: www.freerain.cloud
+ssh_user: ubuntu
+remote_dir: /home/ubuntu/site/media/downloads
+base_url: https://www.freerain.cloud
+admin_password: ${FREERAIN_ADMIN_PASSWORD}
+"""
+        os.environ["FREERAIN_ADMIN_PASSWORD"] = "secret-from-env"
+        cfg = parse_config(text)
+        self.assertEqual(cfg["article_id"], "14")
+        self.assertEqual(cfg["slug"], "badminton-offline-auto-clip")
+        self.assertEqual(cfg["admin_password"], "secret-from-env")
+        self.assertEqual(cfg["remote_dir"], "/home/ubuntu/site/media/downloads")
+
+
+class ExtractArticleFieldsTest(unittest.TestCase):
+    def test_extracts_all_fields_from_django_form(self):
+        fields = extract_article_fields(EDIT_HTML)
+        self.assertEqual(fields["csrfmiddlewaretoken"], "TOKEN123")
+        self.assertEqual(fields["title"], "羽毛球爱好者的福音")
+        self.assertEqual(fields["slug"], "badminton-offline-auto-clip")
+        self.assertEqual(fields["status"], "published")
+        self.assertEqual(fields["author"], "1")
+        self.assertEqual(fields["category"], "5")
+        self.assertIn("## 下载安装", fields["content"])
+        self.assertEqual(fields["published_at_0"], "2026/12/10")
+        self.assertEqual(fields["published_at_1"], "17:34")
+
+    def test_form_payload_overrides_only_content_and_summary(self):
+        fields = extract_article_fields(EDIT_HTML)
+        payload = build_form_payload(fields, "NEW CONTENT", "NEW SUMMARY")
+        self.assertEqual(payload["content"], "NEW CONTENT")
+        self.assertEqual(payload["summary"], "NEW SUMMARY")
+        self.assertEqual(payload["title"], "羽毛球爱好者的福音")
+        self.assertEqual(payload["status"], "published")
+        self.assertNotIn("is_top", payload)
+
+
+class SummaryNoteTest(unittest.TestCase):
+    def test_note_appended_once(self):
+        note = "文末可下载 APK 安装包。"
+        self.assertEqual(append_download_note("摘要", note), "摘要" + note)
+        already = "摘要" + note
+        self.assertEqual(append_download_note(already, note), already)
+
+
+class Sha256Test(unittest.TestCase):
+    def test_matches_known_digest(self):
+        with tempfile.NamedTemporaryFile(delete=False) as fh:
+            fh.write(b"hello")
+            path = fh.name
+        try:
+            self.assertEqual(
+                sha256_file(path),
+                "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+            )
+        finally:
+            os.unlink(path)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

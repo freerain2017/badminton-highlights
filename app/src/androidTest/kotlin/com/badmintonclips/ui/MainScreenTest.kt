@@ -299,4 +299,22 @@ class MainScreenTest {
 
         assertThat(opened).isTrue()
     }
+
+    @Test
+    fun clickingAboutInvokesCallback() {
+        var opened = false
+        composeRule.setContent {
+            MainScreen(
+                state = UiState.Idle,
+                onSelectVideo = {},
+                onProcess = {},
+                onCancel = {},
+                onOpenAbout = { opened = true },
+            )
+        }
+
+        composeRule.onNodeWithTag("openAbout").assertIsDisplayed().performClick()
+
+        assertThat(opened).isTrue()
+    }
 }

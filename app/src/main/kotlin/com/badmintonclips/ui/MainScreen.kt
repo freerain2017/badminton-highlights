@@ -73,6 +73,8 @@ fun MainScreen(
     onViewResult: () -> Unit = {},
     /** 进入历史记录列表。 */
     onOpenHistory: () -> Unit = {},
+    /** 进入「关于 / 开源许可」页。 */
+    onOpenAbout: () -> Unit = {},
 ) {
     // 取消会中止正在跑的流水线，误触代价高；运行中先弹确认，终态（失败/已取消）直接放行。
     var showCancelConfirm by rememberSaveable { mutableStateOf(false) }
@@ -146,6 +148,12 @@ fun MainScreen(
                     }
                 },
             )
+
+            // AGPL 法律声明入口：版权、许可证与源码获取方式都放在「关于」页。
+            TextButton(
+                onClick = onOpenAbout,
+                modifier = Modifier.testTag("openAbout"),
+            ) { Text("关于") }
         }
 
         if (showCancelConfirm && state is UiState.Processing) {

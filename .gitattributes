@@ -11,3 +11,12 @@
 *.so binary
 *.zip binary
 *.tar.gz binary
+
+# Keep internal tooling, notes and third-party footage out of source archives.
+.workbuddy/ export-ignore
+.trae/ export-ignore
+.screenshots/ export-ignore
+downloads/ export-ignore
+.tools/ export-ignore
+tools/test-footage/ export-ignore
+competitive-analysis.md export-ignore

@@ -25,7 +25,7 @@ class MediaMetadataVideoThumbnailLoaderTest {
 
     @Test
     fun givenVideoWhenLoadThumbnailThenBitmapIsDecodableAndNotUniform() {
-        val video = copyAsset("test/video/badminton_test.mp4")
+        val video = copyAsset("test/video/sample_16x9_3s.mp4")
 
         val bitmap = MediaMetadataVideoThumbnailLoader(context).load(video.absolutePath, maxWidth = 320)
 
@@ -43,7 +43,7 @@ class MediaMetadataVideoThumbnailLoaderTest {
 
     @Test
     fun givenWideVideoWhenLoadThumbnailThenWidthIsScaledDown() {
-        val video = copyAsset("test/video/badminton_test.mp4")
+        val video = copyAsset("test/video/sample_16x9_3s.mp4")
 
         val bitmap = MediaMetadataVideoThumbnailLoader(context).load(video.absolutePath, maxWidth = 320)
 

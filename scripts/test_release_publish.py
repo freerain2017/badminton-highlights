@@ -18,6 +18,7 @@ from release_publish import (  # noqa: E402
     parse_config,
     replace_download_section,
     sha256_file,
+    source_archive_name,
 )
 
 ORIGINAL_ARTICLE = (
@@ -96,9 +97,45 @@ class ReplaceDownloadSectionTest(unittest.TestCase):
         self.assertEqual(updated, replace_download_section(updated, second))
 
     def test_build_markdown_contains_required_facts(self):
-        md = build_download_markdown("v0.1.0", "7.0", "62 MB", "https://x/app.apk", "deadbeef")
+        md = build_download_markdown(
+            "v0.1.0", "7.0", "62 MB", "https://x/app.apk", "deadbeef",
+            source_url="https://github.com/freerain/badminton-highlights",
+            source_archive_url="https://x/badminton-highlights-v0.1.0-src.tar.gz",
+        )
         for token in ("v0.1.0", "Android 7.0", "62 MB", "https://x/app.apk", "deadbeef"):
             self.assertIn(token, md)
+        self.assertIn("[GitHub 仓库](https://github.com/freerain/badminton-highlights)", md)
+        self.assertIn("[源码包](https://x/badminton-highlights-v0.1.0-src.tar.gz)", md)
+        self.assertIn("AGPL-3.0", md)
+        self.assertEqual(md.count("源代码"), 1)
+
+    def test_source_links_survive_section_replacement(self):
+        first = build_download_markdown(
+            "v0.1.0", "7.0", "62 MB", "u1", "h1",
+            source_url="https://github.com/freerain/badminton-highlights",
+            source_archive_url="https://x/v0.1.0-src.tar.gz",
+        )
+        second = build_download_markdown(
+            "v0.1.1", "7.0", "35 MB", "u2", "h2",
+            source_url="https://github.com/freerain/badminton-highlights",
+            source_archive_url="https://x/v0.1.1-src.tar.gz",
+        )
+        updated = replace_download_section(
+            replace_download_section(ORIGINAL_ARTICLE, first), second
+        )
+        self.assertNotIn("v0.1.0-src.tar.gz", updated)
+        self.assertIn("v0.1.1-src.tar.gz", updated)
+        self.assertEqual(updated.count("源代码"), 1)
+        # 源代码行 1 次 + 许可证行 2 次（链接文字与括号内各一次）。
+        self.assertEqual(updated.count("AGPL-3.0"), 3)
+
+
+class SourceArchiveNameTest(unittest.TestCase):
+    def test_contains_version(self):
+        self.assertEqual(
+            source_archive_name("v0.1.1"),
+            "badminton-highlights-v0.1.1-src.tar.gz",
+        )
 
 
 class ParseConfigTest(unittest.TestCase):

@@ -63,20 +63,54 @@ def sha256_file(path: str | Path) -> str:
 
 
 def build_download_markdown(
-    version: str, min_android: str, size_text: str, url: str, sha256: str
+    version: str,
+    min_android: str,
+    size_text: str,
+    url: str,
+    sha256: str,
+    source_url: str | None = None,
+    source_archive_url: str | None = None,
 ) -> str:
-    """Build the managed section, delimited by markers for safe idempotent updates."""
-    return (
-        f"{DOWNLOAD_START}\n"
-        f"---\n\n"
-        f"{LEGACY_HEADING}\n\n"
-        f"**{version} · Android {min_android} 及以上 · {size_text}**\n\n"
-        f"[⬇ 下载 APK 安装包]({url})\n\n"
-        f"首次安装需在系统设置中允许「安装未知来源应用」。应用完全离线运行，"
-        f"无需联网、无需注册账号，视频不会离开手机。\n\n"
-        f"- SHA-256：`{sha256}`\n"
-        f"{DOWNLOAD_END}"
-    )
+    """Build the managed section, delimited by markers for safe idempotent updates.
+
+    AGPL-3.0 requires the corresponding source to be offered together with the
+    binary. When source links are supplied they are rendered inside the same
+    managed block, so every publish keeps the source offer on the same page.
+    """
+    lines = [
+        DOWNLOAD_START,
+        "---",
+        "",
+        LEGACY_HEADING,
+        "",
+        f"**{version} · Android {min_android} 及以上 · {size_text}**",
+        "",
+        f"[⬇ 下载 APK 安装包]({url})",
+        "",
+        "首次安装需在系统设置中允许「安装未知来源应用」。应用完全离线运行，"
+        "无需联网、无需注册账号，视频不会离开手机。",
+        "",
+        f"- SHA-256：`{sha256}`",
+    ]
+    if source_url or source_archive_url:
+        links = []
+        if source_url:
+            links.append(f"[GitHub 仓库]({source_url})")
+        if source_archive_url:
+            links.append(f"[源码包]({source_archive_url})")
+        lines.append(f"- 源代码（AGPL-3.0）：{' · '.join(links)}")
+        lines.append(
+            "- 许可证：[GNU AGPL-3.0](https://www.gnu.org/licenses/agpl-3.0.html)；"
+            "本应用基于 [hhoao/huji](https://github.com/hhoao/huji) 修改，"
+            "内置模型来自 [Ultralytics YOLO](https://ultralytics.com/license)（AGPL-3.0）"
+        )
+    lines.append(DOWNLOAD_END)
+    return "\n".join(lines)
+
+
+def source_archive_name(version: str) -> str:
+    """Name of the corresponding-source archive published next to the APK."""
+    return f"badminton-highlights-{version}-src.tar.gz"
 
 
 def _strip_legacy_section(content: str) -> str:
@@ -262,6 +296,61 @@ def upload_apk(cfg: dict[str, str], apk: Path, sha256: str, dry_run: bool) -> st
     return f"{cfg['base_url']}/media/downloads/{cfg['apk_name']}"
 
 
+def build_source_archive(cfg: dict[str, str], dry_run: bool) -> Path:
+    """Create the corresponding-source tarball from the current commit.
+
+    A dirty working tree would make the archive differ from the built APK, so a
+    real publish refuses to continue unless everything is committed.
+    """
+    project = Path(cfg["project_dir"])
+    prefix = f"badminton-highlights-{cfg['version']}/"
+    archive = project / "build" / "release" / source_archive_name(cfg["version"])
+    cmd = [
+        "git", "-C", str(project), "archive", "--format=tar.gz",
+        f"--prefix={prefix}", "-o", str(archive), "HEAD",
+    ]
+    if dry_run:
+        print("[dry-run] " + " ".join(cmd))
+        return archive
+    status = run(["git", "-C", str(project), "status", "--porcelain"], capture=True)
+    if status.stdout.strip():
+        raise RuntimeError(
+            "Working tree is not clean; commit all changes before publishing source:\n"
+            + status.stdout
+        )
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    run(cmd)
+    if not archive.exists() or archive.stat().st_size == 0:
+        raise RuntimeError(f"Source archive was not created: {archive}")
+    return archive
+
+
+def upload_source_archive(cfg: dict[str, str], archive: Path, dry_run: bool) -> str:
+    """Upload the source archive next to the APK, matching AGPL-3.0 §6(d)."""
+    remote = f"{cfg['ssh_user']}@{cfg['ssh_host']}"
+    remote_path = f"{cfg['remote_dir']}/{archive.name}"
+    url = f"{cfg['base_url']}/media/downloads/{archive.name}"
+    commands = [
+        ["ssh", "-o", "BatchMode=yes", remote, f"mkdir -p {cfg['remote_dir']}"],
+        ["scp", "-o", "BatchMode=yes", str(archive), f"{remote}:{remote_path}"],
+        ["ssh", "-o", "BatchMode=yes", remote, f"sha256sum {remote_path}"],
+    ]
+    if dry_run:
+        for cmd in commands:
+            print("[dry-run] " + " ".join(cmd))
+        return url
+    for cmd in commands[:-1]:
+        run(cmd)
+    result = run(commands[-1], capture=True)
+    remote_hash = result.stdout.split()[0] if result.stdout.split() else ""
+    local_hash = sha256_file(archive)
+    if remote_hash.lower() != local_hash.lower():
+        raise RuntimeError(
+            f"Source archive checksum mismatch: local={local_hash} remote={remote_hash}"
+        )
+    return url
+
+
 class AdminSession:
     """Minimal Django admin client with CSRF + HTTPS Referer/Origin handling."""
 
@@ -323,7 +412,13 @@ class AdminSession:
         self._post(url, payload)
 
 
-def verify_public(cfg: dict[str, str], download_url: str, sha256: str) -> None:
+def verify_public(
+    cfg: dict[str, str],
+    download_url: str,
+    sha256: str,
+    source_url: str | None = None,
+    source_archive_url: str | None = None,
+) -> None:
     public = cfg["public_url"]
     with urllib.request.urlopen(public, timeout=30) as resp:
         page = resp.read().decode("utf-8")
@@ -336,6 +431,20 @@ def verify_public(cfg: dict[str, str], download_url: str, sha256: str) -> None:
         data = resp.read()
         if resp.status not in (200, 206) or not data.startswith(b"PK"):
             raise RuntimeError(f"APK download URL invalid: {download_url}")
+    if source_url:
+        with urllib.request.urlopen(source_url, timeout=30) as resp:
+            if resp.status != 200:
+                raise RuntimeError(f"Source repository URL invalid: {source_url}")
+    if source_archive_url:
+        request = urllib.request.Request(
+            source_archive_url, headers={"Range": "bytes=0-1"}
+        )
+        with urllib.request.urlopen(request, timeout=30) as resp:
+            data = resp.read()
+            if not data.startswith(b"\x1f\x8b"):
+                raise RuntimeError(
+                    f"Source archive URL is not a gzip file: {source_archive_url}"
+                )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -375,8 +484,24 @@ def main(argv: list[str] | None = None) -> int:
         else upload_apk(cfg, apk, sha256, args.dry_run)
     )
 
+    # AGPL-3.0 §6(d): publish the corresponding source next to the binary.
+    source_url = cfg.get("source_url", "").strip()
+    if not source_url:
+        raise RuntimeError("source_url is required for AGPL-3.0 compliance")
+    source_archive = build_source_archive(cfg, args.dry_run)
+    if args.skip_upload:
+        source_archive_url = f"{cfg['base_url']}/media/downloads/{source_archive.name}"
+    else:
+        source_archive_url = upload_source_archive(cfg, source_archive, args.dry_run)
+
     section = build_download_markdown(
-        cfg["version"], cfg["min_android"], size_text=size_mb, url=download_url, sha256=sha256
+        cfg["version"],
+        cfg["min_android"],
+        size_text=size_mb,
+        url=download_url,
+        sha256=sha256,
+        source_url=source_url,
+        source_archive_url=source_archive_url,
     )
     if not args.skip_blog:
         session = AdminSession(cfg["base_url"], cfg["admin_username"], cfg["admin_password"])
@@ -392,11 +517,18 @@ def main(argv: list[str] | None = None) -> int:
             new_content = replace_download_section(fields["content"], section)
             new_summary = append_download_note(fields.get("summary", ""))
             session.update_article(cfg, new_content, new_summary)
-            verify_public(cfg, download_url, sha256)
+            verify_public(
+                cfg,
+                download_url,
+                sha256,
+                source_url=source_url,
+                source_archive_url=source_archive_url,
+            )
             print(f"[ok] article updated: {cfg['public_url']}")
 
     print(f"[ok] APK: {apk} | sha256={sha256}")
     print(f"[ok] download: {download_url}")
+    print(f"[ok] source: {source_archive} -> {source_archive_url}")
     return 0
 
 

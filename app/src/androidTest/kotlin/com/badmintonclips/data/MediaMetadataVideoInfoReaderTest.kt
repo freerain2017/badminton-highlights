@@ -41,15 +41,15 @@ class MediaMetadataVideoInfoReaderTest {
     }
 
     @Test
-    fun givenLandscapeVideoWhenReadThenResolutionIsFullHd() {
-        val video = copyAsset("test/video/badminton_test.mp4")
+    fun givenWideVideoWhenReadThenResolutionMatchesSource() {
+        val video = copyAsset("test/video/sample_16x9_3s.mp4")
 
         val info = MediaMetadataVideoInfoReader(context).read(video.absolutePath)
 
-        assertThat(info.width).isEqualTo(1920)
-        assertThat(info.height).isEqualTo(1080)
+        assertThat(info.width).isEqualTo(640)
+        assertThat(info.height).isEqualTo(360)
         assertThat(info.rotationDegrees).isEqualTo(0)
-        assertThat(info.durationSeconds).isWithin(0.2).of(23.39)
+        assertThat(info.durationSeconds).isWithin(0.2).of(3.0)
     }
 
     @Test

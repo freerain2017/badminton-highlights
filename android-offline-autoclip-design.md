@@ -552,17 +552,18 @@ implementation("androidx.activity:activity-compose:1.x")
 
 ### 12.1 一键发布脚本
 
-`scripts/release_publish.py` 串起「构建 → 签名校验 → 上传 → 博客更新 → 公开核验」，设计目标是**幂等**：重复运行只替换受控区块，不叠加内容、不覆盖人工撰写的正文。
+`scripts/release_publish.py` 串起「构建 → 签名校验 → 上传 APK → 上传源码包 → 博客更新 → 公开核验」，设计目标是**幂等**：重复运行只替换受控区块，不叠加内容、不覆盖人工撰写的正文。
 
 | 阶段 | 做法 | 失败即中断的校验 |
 |---|---|---|
 | 构建 | `gradle -p app assembleRelease -I <signing-init> --no-daemon`，签名配置由临时 init script 从 `app/local.properties` 读取（不改动受版本控制的 `build.gradle.kts`） | 产物存在 |
 | 签名 | `apksigner verify --print-certs`，要求 v2 scheme | `Verifies` + `Verified using v2 scheme` 必须出现 |
 | 上传 | `ssh mkdir -p` → `scp` → 远端 `sha256sum` | 本地/远端 SHA-256 必须一致 |
-| 文章 | Django admin 登录（CookieJar + CSRF + Referer/Origin）→ 读取原表单 → 替换下载区块 → POST 保存 | 登录成功、CSRF 存在、字段齐全 |
-| 核验 | 公开页含下载链接与 SHA-256；下载 URL 发 Range 请求返回 APK 魔数 `PK` | 公开页 200、Range 200/206 |
+| 源码 | 工作区必须干净；`git archive --format=tar.gz HEAD` 生成 `badminton-highlights-<version>-src.tar.gz` → 与 APK 同目录 `scp` → 远端 `sha256sum` | 工作区无未提交变更；本地/远端 SHA-256 一致 |
+| 文章 | Django admin 登录（CookieJar + CSRF + Referer/Origin）→ 读取原表单 → 替换下载区块（含源码仓库、源码包、AGPL 声明）→ POST 保存 | 登录成功、CSRF 存在、字段齐全 |
+| 核验 | 公开页含下载链接、SHA-256、源码链接与 AGPL 声明；下载 URL 发 Range 请求返回 APK 魔数 `PK`；源码包 Range 返回 gzip 魔数 `\x1f\x8b`；GitHub 仓库返回 200 | 公开页 200、Range 200/206、源码仓库可访问 |
 
-配置在 `scripts/release_config.yaml`（复制自 `release_config.example.yaml`），密码通过 `${FREERAIN_ADMIN_PASSWORD}` 从环境变量注入，**不得写入入库文件**。keystore（`*.jks`）与 `app/local.properties` 均已在 `.gitignore` 中排除。
+配置在 `scripts/release_config.yaml`（复制自 `release_config.example.yaml`），密码通过 `${FREERAIN_ADMIN_PASSWORD}` 从环境变量注入，**不得写入入库文件**；`source_url` 为必填项，缺失时脚本直接报错。keystore（`*.jks`）与 `app/local.properties` 均已在 `.gitignore` 中排除。
 
 **用法**
 
@@ -580,22 +581,30 @@ python3 scripts/release_publish.py --offline                     # Gradle 离线
 
 ### 12.2 当前发布物
 
-- 版本：`v0.1.0`，`versionCode=1`，`minSdk=24`（Android 7.0+），ABI `arm64-v8a` / `x86_64`。
-- APK：`badminton-highlights-release.apk`，约 62 MB，自签名（RSA 2048，v2 scheme）。
+- 版本：`v0.1.1`，`versionCode=2`，`minSdk=24`（Android 7.0+），ABI `arm64-v8a` / `x86_64`。
+- APK：`badminton-highlights-release.apk`，约 35 MB，自签名（RSA 2048，v2 scheme）。
 - 托管：`https://www.freerain.cloud/media/downloads/badminton-highlights-release.apk`（nginx `location /media/`，`application/octet-stream`，支持 Range）。
+- 源码：GitHub `https://github.com/freerain/badminton-highlights`（tag `v0.1.0` / `v0.1.1`）；同一下载目录提供 `badminton-highlights-v0.1.1-src.tar.gz`。
 - 对外文章：
   - 功能卖点版：https://www.freerain.cloud/article/badminton-offline-auto-clip/ （含下载区块）
   - 场景叙事版：https://www.freerain.cloud/article/badminton-clip-story-from-court/
 
-### 12.3 分发合规提醒
+### 12.3 分发合规（AGPL-3.0）
 
-模型与算法来源 `hhoao/huji` 为 **AGPL-3.0**（Ultralytics），当前已公开提供 APK 下载，进入分发范畴，触发对应开源义务；个人本地使用不受影响。**正式对外推广前须完成许可证决策**（见 §13 第 2 项与 `competitive-analysis.md` §8.4）。发布脚本本身不含许可证判断，不会自动阻断分发。
+模型与算法来源 `hhoao/huji` 为 **AGPL-3.0**（Ultralytics）。项目现已按 AGPL-3.0 开源分发：
+
+- 根目录 `LICENSE`（AGPL-3.0 全文）、`NOTICE`（版权、修改声明、第三方组件、无担保声明）与 `README.md`。
+- App 内「关于 → 开源许可」展示版权、修改声明、无担保声明、许可证全文与源码地址；APK 内置 `assets/licenses/` 下的 AGPL、Apache-2.0、ncnn 与第三方声明。
+- 每个发行版本都有对应源码：GitHub tag + 与 APK 同一下载区块的源码包，满足 AGPL §6(d) 的「同地提供」。
+- 已分发的 `v0.1.0` 通过 tag `v0.1.0` 提供对应源码；`v0.1.1` 为带许可声明与源码链接的合规重发版本。
+- App 未申请 `INTERNET` 权限，无网络服务端，AGPL §13 不适用。
+- 发布脚本在上传源码包失败时会直接中断，不允许「只发 APK 不发源码」。
 
 ---
 
 ## 13. 待确认事项
 
 1. ~~**目标最低 Android 版本**~~ **已确定**：minSdk=24（Android 7.0），见 §12.2。
-2. ~~**模型文件是否已就绪**~~ **已解决**：三件套已下载至 `assets/ncnn_models/badminton/{singles,doubles}/`，sha 校验通过（见 §4.3.1）。**已公开分发 APK，AGPL-3.0 合规决策成为发布阻塞项**，见 §12.3。
+2. ~~**模型文件是否已就绪**~~ **已解决**：三件套已下载至 `assets/ncnn_models/badminton/{singles,doubles}/`，sha 校验通过（见 §4.3.1）。**已按 AGPL-3.0 开源并补齐 LICENSE/NOTICE/App 许可页/源码 tag/同页源码包**，见 §12.3。
 3. **导出画质策略**：优先 remux（快、无损、切点对齐到关键帧）还是精确裁剪（慢、切点精确）。
 4. **是否需要精彩球（great ball）二次筛选**：现有代码支持按 `minimum_duration_great_ball` 拆分输出。

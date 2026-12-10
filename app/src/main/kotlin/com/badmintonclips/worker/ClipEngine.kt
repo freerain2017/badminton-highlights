@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0
+// 修改自 hhoao/huji（AGPL-3.0），2026-12 移植为 Android/Kotlin。见根目录 NOTICE。
 package com.badmintonclips.worker
 
 import com.badmintonclips.domain.CacheStorage

@@ -108,6 +108,7 @@ class MainActivity : ComponentActivity() {
             var outputPreview by remember { mutableStateOf<VideoPreview?>(null) }
             var showResult by rememberSaveable { mutableStateOf(false) }
             var showHistory by remember { mutableStateOf(false) }
+            var showAbout by rememberSaveable { mutableStateOf(false) }
             var historyEntries by remember { mutableStateOf<List<HistoryEntry>?>(null) }
             var processingSeen by remember { mutableStateOf(false) }
             /** 当前展示的结果：来自本次处理（state）或历史条目。 */
@@ -181,7 +182,13 @@ class MainActivity : ComponentActivity() {
             }
 
             val result = viewingResult
-            if (showResult && result != null) {
+            if (showAbout) {
+                BackHandler { showAbout = false }
+                AboutScreen(
+                    versionName = appVersionName(),
+                    onBack = { showAbout = false },
+                )
+            } else if (showResult && result != null) {
                 val fromHistory = viewingFromHistory
                 BackHandler {
                     showResult = false
@@ -249,17 +256,22 @@ class MainActivity : ComponentActivity() {
                     onPlayVideo = { uriString -> playVideo(uriString) },
                     onViewResult = { showResult = true },
                     onOpenHistory = { showHistory = true },
+                    onOpenAbout = { showAbout = true },
                 )
             }
         }
     }
 
+    /** 关于页展示的版本号；versionName 在 app/build.gradle.kts 中维护。 */
+    @Suppress("DEPRECATION")
+    private fun appVersionName(): String =
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "0.1.1"
+
     /**
      * 调起系统播放器播放视频。输入卡片是 SAF 授权过的 content:// URI，
      * 输出卡片是 MediaStore URI；两者都通过 FLAG_GRANT_READ_URI_PERMISSION 临时授权给播放器。
      */
-    private fun playVideo(uriString: String) {
-        runCatching {
+    private fun playVideo(uriString: String) {        runCatching {
             val uri = Uri.parse(uriString)
             val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "video/*")

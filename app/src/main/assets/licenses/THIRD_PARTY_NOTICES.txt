@@ -1,0 +1,31 @@
+THIRD-PARTY COMPONENTS AND LICENSES
+
+BadmintonClips is licensed under the GNU Affero General Public License v3.0.
+See assets/licenses/AGPL-3.0.txt for the full license text.
+
+The app includes or depends on the following third-party components:
+
+1. hhoao/huji (algorithm pipeline and model provenance)
+   License: AGPL-3.0
+   https://github.com/hhoao/huji
+
+2. Ultralytics YOLO11n-cls model weights
+   License: AGPL-3.0
+   https://ultralytics.com/license
+   "Ultralytics" and "YOLO" are trademarks of Ultralytics Inc. This project is
+   not affiliated with, sponsored by, or endorsed by Ultralytics.
+
+3. ncnn (prebuilt native library and headers)
+   License: BSD-3-Clause, including bundled third-party notices
+   Copyright (C) 2017 THL A29 Limited, a Tencent company
+   https://github.com/Tencent/ncnn
+   Full text: assets/licenses/ncnn-LICENSE.txt
+
+4. AndroidX, Jetpack Compose, Media3, Kotlin standard library
+   License: Apache-2.0
+   https://developer.android.com/jetpack
+   https://kotlinlang.org/
+   Full text: assets/licenses/Apache-2.0.txt
+
+Test fixtures in androidTest assets are synthetic or generated; no match
+footage is distributed with the app.

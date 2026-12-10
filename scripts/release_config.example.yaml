@@ -9,9 +9,12 @@ apksigner: D:/qy-workspace/badminton-highlights/.tools/android-sdk/build-tools/3
 signing_init: D:/qy-workspace/badminton-highlights/.tools/release-signing.init.gradle
 
 apk_name: badminton-highlights-release.apk
-version: v0.1.0
+version: v0.1.1
 min_android: "7.0"
-size_text: 62 MB
+size_text: 35 MB
+
+# AGPL-3.0: source repository shown on the download page and in the app.
+source_url: https://github.com/freerain/badminton-highlights
 
 ssh_user: ubuntu
 ssh_host: www.freerain.cloud

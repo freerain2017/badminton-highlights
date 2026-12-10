@@ -37,6 +37,31 @@ class NcnnClassifierParityTest {
             numThreads = golden.getInt("num_threads"),
         )
 
+        assertCasesMatchGolden(classifier)
+        classifier.close()
+    }
+
+    /** 多线程会改变浮点归约顺序，必须重新对 golden 做 parity 校验。 */
+    @Test
+    fun multiThreadPredictionsMatchGoldenWithinTolerance() {
+        val threads = com.badmintonclips.domain.PipelineTuning.inferenceThreads()
+        assertThat(threads).isAtLeast(2)
+        assertThat(threads).isAtMost(4)
+
+        val classifier = NcnnClassifier(context)
+        val names = golden.getJSONObject("names")
+        classifier.loadModel(
+            paramPath = copyAsset("ncnn/badminton/singles/model.ncnn.param").absolutePath,
+            binPath = copyAsset("ncnn/badminton/singles/model.ncnn.bin").absolutePath,
+            names = (0 until names.length()).associate { it to names.getString(it.toString()) },
+            numThreads = threads,
+        )
+
+        assertCasesMatchGolden(classifier)
+        classifier.close()
+    }
+
+    private fun assertCasesMatchGolden(classifier: NcnnClassifier) {
         val cases = golden.getJSONArray("cases")
         assertThat(cases.length()).isEqualTo(3)
 
@@ -59,7 +84,6 @@ class NcnnClassifierParityTest {
                 assertThat(actual[j].toDouble()).isWithin(5e-3).of(expected.getDouble(j))
             }
         }
-        classifier.close()
     }
 
     @Test

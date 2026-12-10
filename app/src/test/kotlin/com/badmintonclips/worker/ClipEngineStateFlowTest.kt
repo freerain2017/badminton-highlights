@@ -12,6 +12,8 @@ import com.badmintonclips.domain.VideoChunk
 import com.badmintonclips.domain.ExtractedFrame
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 
@@ -20,7 +22,7 @@ class ClipEngineStateFlowTest {
 
     @Test
     fun `given fresh video when run then progress flows from extracting to done`() = runTest {
-        val engine = testEngine(cached = null)
+        val engine = testEngine(cached = null, testScheduler)
         engine.progress.test {
             val predictions = engine.run(videoPath = "/videos/a.mp4", durationSeconds = 121.0)
             assertThat(predictions).isNotEmpty()
@@ -51,6 +53,7 @@ class ClipEngineStateFlowTest {
             frameExtractor = extractor,
             classifier = FakeClassifier(),
             cacheStorage = storage,
+            extractionDispatcher = UnconfinedTestDispatcher(testScheduler),
         )
 
         engine.run(videoPath = "/videos/a.mp4", durationSeconds = 121.0)
@@ -66,6 +69,7 @@ class ClipEngineStateFlowTest {
             frameExtractor = extractor,
             classifier = FakeClassifier(),
             cacheStorage = storage,
+            extractionDispatcher = UnconfinedTestDispatcher(testScheduler),
         )
         // 121s → 2 块，每块 2 帧（Fake），共 4 帧；已完成帧数应从 1 连续到 4。
         engine.progress.test {
@@ -79,15 +83,21 @@ class ClipEngineStateFlowTest {
                 if (item is ClipProgress.Inferencing) inferencingFrames.add(item.currentFrame)
                 if (item is ClipProgress.Done) break
             }
-            assertThat(extractingFrames).containsExactly(1, 2, 3, 4).inOrder()
-            assertThat(inferencingFrames).containsExactly(0, 1, 2, 3).inOrder()
+            // StateFlow 会合并高频更新，观察端不保证逐帧可见；锁定“全局帧号只增不回退、终值为总帧数”。
+            assertThat(extractingFrames).isNotEmpty()
+            assertThat(extractingFrames.last()).isEqualTo(4)
+            assertThat(extractingFrames.zipWithNext().all { (previous, next) -> next > previous }).isTrue()
+            assertThat(inferencingFrames).isNotEmpty()
+            assertThat(inferencingFrames.first()).isEqualTo(0)
+            assertThat(inferencingFrames.last()).isEqualTo(3)
+            assertThat(inferencingFrames.zipWithNext().all { (previous, next) -> next > previous }).isTrue()
             cancelAndIgnoreRemainingEvents()
         }
     }
 
     @Test
     fun `given cancelled when run then state is canceled`() = runTest {
-        val engine = testEngine(cached = null)
+        val engine = testEngine(cached = null, testScheduler)
         engine.cancel()
         engine.progress.test {
             val item = expectMostRecentItem()
@@ -96,13 +106,14 @@ class ClipEngineStateFlowTest {
         }
     }
 
-    private fun testEngine(cached: CachedPredictions?): ClipEngine {
+    private fun testEngine(cached: CachedPredictions?, scheduler: TestCoroutineScheduler): ClipEngine {
         val storage = InMemoryStorage()
         if (cached != null) storage.write("/videos/a.mp4", serialize(cached))
         return ClipEngine(
             frameExtractor = RecordingFrameExtractor(),
             classifier = FakeClassifier(),
             cacheStorage = storage,
+            extractionDispatcher = UnconfinedTestDispatcher(scheduler),
         )
     }
 

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.badmintonclips.domain.ActionLabelMapping
 import com.badmintonclips.domain.ActionType
+import com.badmintonclips.domain.PipelineTuning
 
 /**
  * ncnn 分类器的 Kotlin 包装。JNI 层加载真实 so 与模型文件。
@@ -20,7 +21,12 @@ class NcnnClassifier(context: Context) : AutoCloseable {
     private var nativeHandle: Long = 0L
     private val appContext = context.applicationContext
 
-    fun loadModel(paramPath: String, binPath: String, names: Map<Int, String>, numThreads: Int = 1) {
+    fun loadModel(
+        paramPath: String,
+        binPath: String,
+        names: Map<Int, String>,
+        numThreads: Int = PipelineTuning.inferenceThreads(),
+    ) {
         // 切换模型时先释放旧的 native 资源，避免泄漏
         close()
         nativeHandle = nativeCreate(paramPath, binPath, numThreads)

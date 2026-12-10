@@ -68,6 +68,29 @@ class MediaCodecFrameExtractorTest {
         assertThat(colors.size).isGreaterThan(1)
     }
 
+    /** 并行 JPEG 编码下，返回列表与逐帧回调都必须按帧序号递增且时间戳有序。 */
+    @Test
+    fun mediaCodecKeepsFramesAndCallbacksOrderedWithParallelEncoding() {
+        val videoFile = copyAsset("test/video/sample_3s.mp4")
+        val outputDir = File(context.cacheDir, "frames_ordered_test")
+        outputDir.deleteRecursively()
+        val callbackIndices = mutableListOf<Int>()
+
+        val frames = MediaCodecFrameExtractor().extract(
+            sourcePath = videoFile.absolutePath,
+            chunk = VideoChunk(0, 0.0, 3.0),
+            fps = 6,
+            outputDir = outputDir,
+            onFrame = { callbackIndices.add(it.index) },
+        )
+
+        assertThat(frames).isNotEmpty()
+        assertThat(frames.map { it.index }).isEqualTo(frames.indices.toList())
+        assertThat(callbackIndices).isEqualTo(frames.indices.toList())
+        assertThat(frames.map { it.timestampSeconds }).isInOrder()
+        frames.forEach { assertThat(File(it.filePath).exists()).isTrue() }
+    }
+
     private fun copyAsset(path: String): File {
         val out = File(context.cacheDir, path.replace('/', '_'))
         context.assets.open(path).use { input -> out.outputStream().use { input.copyTo(it) } }

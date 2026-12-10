@@ -477,6 +477,11 @@ def main(argv: list[str] | None = None) -> int:
         size_mb = f"{apk.stat().st_size / 1024 / 1024:.0f} MB"
     elif not sha256:
         raise RuntimeError(f"--skip-build requires an existing APK: {apk}")
+    elif not args.dry_run:
+        print(
+            "[warn] --skip-build reuses the existing APK; the source archive is "
+            "generated from HEAD and may not match that binary"
+        )
 
     download_url = (
         f"{cfg['base_url']}/media/downloads/{cfg['apk_name']}"

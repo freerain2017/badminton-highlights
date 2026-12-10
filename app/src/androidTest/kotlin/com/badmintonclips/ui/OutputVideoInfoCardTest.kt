@@ -50,7 +50,6 @@ class OutputVideoInfoCardTest {
                 outputPreview = outputPreview(),
                 onNewClip = {},
                 onShare = {},
-                onReprocess = {},
                 onBack = {},
             )
         }
@@ -66,7 +65,6 @@ class OutputVideoInfoCardTest {
                 outputPreview = outputPreview(),
                 onNewClip = {},
                 onShare = {},
-                onReprocess = {},
                 onBack = {},
             )
         }
@@ -83,7 +81,6 @@ class OutputVideoInfoCardTest {
                 outputPreview = outputPreview(),
                 onNewClip = {},
                 onShare = {},
-                onReprocess = {},
                 onBack = {},
             )
         }
@@ -102,7 +99,6 @@ class OutputVideoInfoCardTest {
                 onPlayVideo = { playedUri = it },
                 onNewClip = {},
                 onShare = {},
-                onReprocess = {},
                 onBack = {},
             )
         }
@@ -120,7 +116,6 @@ class OutputVideoInfoCardTest {
                 outputPreview = outputPreview(),
                 onNewClip = {},
                 onShare = {},
-                onReprocess = {},
                 onBack = {},
             )
         }
@@ -137,7 +132,6 @@ class OutputVideoInfoCardTest {
                 outputPreview = outputPreview(),
                 onNewClip = {},
                 onShare = {},
-                onReprocess = {},
                 onBack = {},
             )
         }
@@ -154,7 +148,6 @@ class OutputVideoInfoCardTest {
                 outputPreview = null,
                 onNewClip = {},
                 onShare = {},
-                onReprocess = {},
                 onBack = {},
             )
         }

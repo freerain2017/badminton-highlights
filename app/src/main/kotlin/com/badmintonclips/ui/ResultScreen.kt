@@ -42,8 +42,6 @@ fun ResultScreen(
     onPlayVideo: (String) -> Unit = {},
     onNewClip: () -> Unit,
     onShare: () -> Unit,
-    /** 为 null 时不显示「重新处理」（历史回看时源视频已清理，无法重跑）。 */
-    onReprocess: (() -> Unit)? = null,
     onBack: () -> Unit,
 ) {
     MaterialTheme {
@@ -76,7 +74,6 @@ fun ResultScreen(
                 canShare = result.outputUri != null,
                 onNewClip = onNewClip,
                 onShare = onShare,
-                onReprocess = onReprocess,
                 onBack = onBack,
             )
         }
@@ -178,13 +175,12 @@ private fun LegendItem(color: Color, label: String) {
     }
 }
 
-/** 操作区：主按钮「再剪一个」，次级「分享成片 / 重新处理」，文本「返回主页」。 */
+/** 操作区：主按钮「再剪一个」，次级「分享成片」，文本「返回主页」。 */
 @Composable
 private fun ResultActions(
     canShare: Boolean,
     onNewClip: () -> Unit,
     onShare: () -> Unit,
-    onReprocess: (() -> Unit)?,
     onBack: () -> Unit,
 ) {
     Column(
@@ -198,12 +194,7 @@ private fun ResultActions(
                 .fillMaxWidth()
                 .testTag("resultPrimaryAction"),
         ) { Text("再剪一个") }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onShare, enabled = canShare) { Text("分享成片") }
-            if (onReprocess != null) {
-                TextButton(onClick = onReprocess) { Text("重新处理") }
-            }
-        }
+        OutlinedButton(onClick = onShare, enabled = canShare) { Text("分享成片") }
         TextButton(onClick = onBack) { Text("返回主页") }
     }
 }

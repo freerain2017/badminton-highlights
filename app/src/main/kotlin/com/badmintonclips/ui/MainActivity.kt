@@ -169,15 +169,6 @@ class MainActivity : ComponentActivity() {
                         if (!fromHistory) coordinator.updateState(UiState.Idle)
                     },
                     onShare = { result.outputUri?.let { shareVideo(it) } },
-                    // 历史条目源视频已清理，无法重新处理。
-                    onReprocess = if (fromHistory) {
-                        null
-                    } else {
-                        {
-                            showResult = false
-                            startProcessing()
-                        }
-                    },
                     onBack = {
                         showResult = false
                         if (fromHistory) showHistory = true

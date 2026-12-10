@@ -28,7 +28,6 @@ class TimelineViewTest {
                 outputPreview = null,
                 onNewClip = {},
                 onShare = {},
-                onReprocess = {},
                 onBack = {},
             )
         }
@@ -53,7 +52,6 @@ class TimelineViewTest {
                 outputPreview = null,
                 onNewClip = {},
                 onShare = {},
-                onReprocess = {},
                 onBack = {},
             )
         }
@@ -77,7 +75,6 @@ class TimelineViewTest {
                 outputPreview = null,
                 onNewClip = {},
                 onShare = {},
-                onReprocess = {},
                 onBack = {},
             )
         }

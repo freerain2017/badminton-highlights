@@ -584,11 +584,11 @@ python3 scripts/release_publish.py --skip-build --publish        # 同时把草�
 
 ### 12.2 当前发布物
 
-- 版本：`v0.1.1`，`versionCode=2`，`minSdk=24`（Android 7.0+），ABI `arm64-v8a` / `x86_64`。
+- 版本：`v0.1.2`，`versionCode=3`，`minSdk=24`（Android 7.0+），ABI `arm64-v8a` / `x86_64`。
 - APK：`badminton-highlights-release.apk`，约 35 MB，自签名（RSA 2048，v2 + v3，证书有效期至 2054 年）。
 - 签名密钥：`.tools/badminton-release.jks`（不在版本控制内），必须离线备份；丢失后已安装用户无法升级，只能卸载重装。
 - 托管：`https://www.freerain.cloud/media/downloads/badminton-highlights-release.apk`（nginx `location /media/`，`application/octet-stream`，支持 Range）。
-- 源码：GitHub `https://github.com/freerain2017/badminton-highlights`（tag `v0.1.0` / `v0.1.1`）；同一下载目录提供 `badminton-highlights-v0.1.1-src.tar.gz`；GitHub Release 同名 tag 附 APK 与源码包。
+- 源码：GitHub `https://github.com/freerain2017/badminton-highlights`（tag `v0.1.0` / `v0.1.1` / `v0.1.2`）；同一下载目录提供 `badminton-highlights-v0.1.2-src.tar.gz`；GitHub Release 同名 tag 附 APK 与源码包。
 - 对外文章：
   - 功能卖点版：https://www.freerain.cloud/article/badminton-offline-auto-clip/ （含下载区块）
   - 场景叙事版：https://www.freerain.cloud/article/badminton-clip-story-from-court/
@@ -600,7 +600,7 @@ python3 scripts/release_publish.py --skip-build --publish        # 同时把草�
 - 根目录 `LICENSE`（AGPL-3.0 全文）、`NOTICE`（版权、修改声明、第三方组件、无担保声明）与 `README.md`。
 - App 内「关于 → 开源许可」展示版权、修改声明、无担保声明、许可证全文与源码地址；APK 内置 `assets/licenses/` 下的 AGPL、Apache-2.0、ncnn 与第三方声明。
 - 每个发行版本都有对应源码：GitHub tag + 与 APK 同一下载区块的源码包 + GitHub Release 同名 tag 的资产，满足 AGPL §6(d) 的「同地提供」。
-- 已分发的 `v0.1.0` 通过 tag `v0.1.0` 提供对应源码；`v0.1.1` 为带许可声明与源码链接的合规重发版本。
+- 已分发的 `v0.1.0` 通过 tag `v0.1.0` 提供对应源码；`v0.1.1` 为带许可声明与源码链接的合规重发版本；`v0.1.2` 起启用 v3 签名并在 Android 13+ 申请通知权限。
 - App 未申请 `INTERNET` 权限，无网络服务端，AGPL §13 不适用。
 - 发布脚本在上传源码包失败时会直接中断，不允许「只发 APK 不发源码」。
 

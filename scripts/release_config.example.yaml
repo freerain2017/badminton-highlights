@@ -3,13 +3,13 @@
 
 project_dir: D:/qy-workspace/badminton-highlights
 app_dir: D:/qy-workspace/badminton-highlights/app
-gradle: D:/qy-workspace/badminton-highlights/.tools/gradle-8.10.2/bin/gradle
+gradle: D:/qy-workspace/badminton-highlights/.tools/gradle-8.10.2/bin/gradle.bat
 java_home: C:/Program Files/Microsoft/jdk-17.0.21.103-hotspot
 apksigner: D:/qy-workspace/badminton-highlights/.tools/android-sdk/build-tools/36.0.0/apksigner.bat
 signing_init: D:/qy-workspace/badminton-highlights/.tools/release-signing.init.gradle
 
 apk_name: badminton-highlights-release.apk
-version: v0.1.1
+version: v0.1.2
 min_android: "7.0"
 size_text: 35 MB
 

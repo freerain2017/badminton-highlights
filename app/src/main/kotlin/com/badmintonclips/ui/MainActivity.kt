@@ -1,6 +1,9 @@
 package com.badmintonclips.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.view.WindowManager
@@ -57,6 +60,11 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.GetContent()
     ) { uri: Uri? -> uri?.let { onVideoPicked(it) } }
 
+    /** 拒绝授权不阻断剪辑：前台服务照常运行，只是通知栏看不到进度通知。 */
+    private val requestNotificationPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
     private var selectedUri by mutableStateOf<Uri?>(null)
     private var preparing by mutableStateOf(false)
     private var videoPreview by mutableStateOf<VideoPreview?>(null)
@@ -71,6 +79,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Android 13+ 前台服务通知需要运行时授权，否则通知栏里完全不显示。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         copyModelAssets()
         // 历史记录放 filesDir 而非 cacheDir：重启后仍可回看。
         history = ClipHistoryRepository(FileCacheStorage(File(filesDir, "history")))

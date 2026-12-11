@@ -667,8 +667,6 @@ def main(argv: list[str] | None = None) -> int:
         config_file = EXAMPLE_CONFIG_PATH
         print(f"[warn] {args.config} missing, using example config")
     cfg = parse_config(config_file.read_text(encoding="utf-8"))
-    if not cfg.get("admin_password"):
-        raise RuntimeError("admin_password is empty; set FREERAIN_ADMIN_PASSWORD in env")
     if args.version:
         cfg["version"] = args.version
 
@@ -728,6 +726,8 @@ def main(argv: list[str] | None = None) -> int:
         source_archive_url=source_archive_url,
     )
     if not args.skip_blog:
+        if not cfg.get("admin_password"):
+            raise RuntimeError("admin_password is empty; set FREERAIN_ADMIN_PASSWORD in env")
         session = AdminSession(cfg["base_url"], cfg["admin_username"], cfg["admin_password"])
         if args.dry_run:
             print("[dry-run] login to admin and update article; new section:")

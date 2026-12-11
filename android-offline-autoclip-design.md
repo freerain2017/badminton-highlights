@@ -428,7 +428,7 @@ scripts/                 # 发布流水线（构建→签名→上传→博客�
 ├── release_publish.py
 ├── release_config.yaml          # 本地配置（不入库）
 ├── release_config.example.yaml  # 配置模板
-└── test_release_publish.py      # 发布脚本单测（16 例）
+└── test_release_publish.py      # 发布脚本单测（23 例）
 ```
 
 主要依赖：
@@ -575,11 +575,12 @@ python3 scripts/release_publish.py --skip-build                  # 复用现有 
 python3 scripts/release_publish.py --skip-build --skip-upload    # 仅更新文章
 python3 scripts/release_publish.py --offline                     # Gradle 离线模式
 python3 scripts/release_publish.py --skip-github                 # 不上传 GitHub Release
+python3 scripts/release_publish.py --skip-build --publish        # 同时把草稿文章发布
 ```
 
-**幂等机制**：正文下载区块用 `<!-- AUTOCLIP_DOWNLOAD_START/END -->` 包裹；若博客渲染器剥离 HTML 注释（实测 freerain.cloud 会剥离），回退到按 `## 下载安装` 标题切割替换。摘要的「文末可下载 APK 安装包。」最多追加一次。已验证连续两次运行后标题/SHA/链接各仅 1 处。
+**幂等机制**：正文下载区块用 `<!-- AUTOCLIP_DOWNLOAD_START/END -->` 包裹；若博客渲染器剥离 HTML 注释（实测 freerain.cloud 会剥离），回退到按 `## 下载安装` 标题切割替换。摘要的「文末可下载 APK 安装包。」最多追加一次。已验证连续两次运行后标题/SHA/链接各仅 1 处。文章默认保留原状态（草稿仍是草稿），只有显式传 `--publish` 才置为已发布；后台表单回填时多选字段（如「标签」）按多值提交，保存被拒会立刻抛出校验信息，不会静默通过。
 
-**测试**：`python3 -m unittest discover -s scripts -p "test_*.py"`，覆盖区块注入/替换/幂等、表单字段提取、payload 覆盖、配置解析、SHA-256、摘要幂等、tag 归一化、Release 资产 URL 与上传 URL 模板、`${ENV}` 占位符判定，共 16 例。发布脚本同样遵循 TDD：测试先行。
+**测试**：`python3 -m unittest discover -s scripts -p "test_*.py"`，覆盖区块注入/替换/幂等、表单字段提取、多选字段提交、Django 表单错误解析、payload 覆盖、配置解析、SHA-256、摘要幂等、tag 归一化、Release 资产 URL 与上传 URL 模板、`${ENV}` 占位符判定，共 23 例。发布脚本同样遵循 TDD：测试先行。
 
 ### 12.2 当前发布物
 

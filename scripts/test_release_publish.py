@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
+import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -17,6 +18,7 @@ from release_publish import (  # noqa: E402
     build_github_release_payload,
     config_value,
     extract_article_fields,
+    extract_form_errors,
     github_asset_url,
     github_release_tag,
     github_upload_url,
@@ -228,6 +230,54 @@ class ExtractArticleFieldsTest(unittest.TestCase):
         self.assertEqual(
             build_form_payload(fields, "c", "s", status="published")["status"], "published"
         )
+
+
+class MultiSelectTest(unittest.TestCase):
+    MULTI_SELECT = (
+        '<select name="tags" multiple class="selectfilter" data-field-name="标签">'
+        '<option value="1">笔记</option>'
+        '<option value="3" selected>部署运维</option>'
+        '<option value="5" selected>羽毛球</option>'
+        "</select>"
+    )
+
+    def test_all_selected_values_are_kept(self):
+        fields = extract_article_fields(self.MULTI_SELECT)
+        self.assertEqual(fields["tags"], ["3", "5"])
+        self.assertNotIn("标签", fields)
+
+    def test_multiple_select_is_not_parsed_as_single_value(self):
+        """The old regex grabbed the last `name=` on the tag, i.e. `data-field-name`."""
+        fields = extract_article_fields(self.MULTI_SELECT)
+        self.assertIsInstance(fields["tags"], list)
+
+    def test_empty_multiple_select_is_omitted_from_payload(self):
+        html = '<select name="tags" multiple><option value="1">笔记</option></select>'
+        payload = build_form_payload(extract_article_fields(html), "c", "s")
+        encoded = urllib.parse.urlencode(payload, doseq=True)
+        self.assertNotIn("tags", encoded)
+        self.assertIn("content=c", encoded)
+
+    def test_selected_values_are_encoded_once_per_value(self):
+        payload = build_form_payload(extract_article_fields(self.MULTI_SELECT), "c", "s")
+        encoded = urllib.parse.urlencode(payload, doseq=True)
+        self.assertIn("tags=3", encoded)
+        self.assertIn("tags=5", encoded)
+
+
+class FormErrorsTest(unittest.TestCase):
+    def test_collects_django_errorlist_messages(self):
+        html = (
+            '<div class="form-row errors"><ul class="errorlist">'
+            "<li>“”不是一个有效的值</li></ul></div>"
+            '<ul class="errorlist nonfield"><li>请更正下面的错误</li></ul>'
+        )
+        self.assertEqual(
+            extract_form_errors(html), ["“”不是一个有效的值", "请更正下面的错误"]
+        )
+
+    def test_clean_form_reports_no_errors(self):
+        self.assertEqual(extract_form_errors("<form></form>"), [])
 
 
 class SummaryNoteTest(unittest.TestCase):

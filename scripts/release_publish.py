@@ -197,9 +197,13 @@ def _attrs(tag: str) -> dict[str, str]:
     }
 
 
-def extract_article_fields(page_html: str) -> dict[str, str]:
-    """Pull all submitted form values out of a Django admin change page."""
-    fields: dict[str, str] = {}
+def extract_article_fields(page_html: str) -> dict[str, str | list[str]]:
+    """Pull all submitted form values out of a Django admin change page.
+
+    `<select multiple>` becomes a list of the selected option values (empty list
+    when nothing is selected), so re-posting never sends an invalid empty value.
+    """
+    fields: dict[str, str | list[str]] = {}
     for tag in re.findall(r"<(?:input|textarea|select)\b[^>]*>", page_html, re.I):
         a = _attrs(tag)
         name = a.get("name")
@@ -207,6 +211,8 @@ def extract_article_fields(page_html: str) -> dict[str, str]:
             continue
         if re.match(r"<input", tag, re.I) and a.get("type") in ("submit", "button", "file"):
             continue
+        if re.match(r"<select", tag, re.I):
+            continue  # parsed below, where `multiple` is handled
         fields[name] = a.get("value", "")
 
     for match in re.finditer(
@@ -214,20 +220,29 @@ def extract_article_fields(page_html: str) -> dict[str, str]:
     ):
         fields[match.group(1)] = html.unescape(match.group(2)).strip()
 
-    for match in re.finditer(r"<select\b[^>]*name=\"([^\"]+)\"[^>]*>(.*?)</select>", page_html, re.I | re.S):
+    for match in re.finditer(
+        r"<select\b[^>]*?\bname=\"([^\"]+)\"[^>]*>(.*?)</select>", page_html, re.I | re.S
+    ):
+        name = match.group(1)
+        opening_tag = match.group(0).split(">", 1)[0]
         options = re.findall(r"<option\b([^>]*)>", match.group(2), re.I)
         selected = [o for o in options if re.search(r"\bselected\b", o)]
+        if re.search(r"\bmultiple\b", opening_tag, re.I):
+            fields[name] = [_attrs(o).get("value", "") for o in selected]
+            continue
         chosen = selected or options[:1]
         if chosen:
-            a = _attrs(chosen[0])
-            fields[match.group(1)] = a.get("value", "")
+            fields[name] = _attrs(chosen[0]).get("value", "")
 
     return fields
 
 
 def build_form_payload(
-    fields: dict[str, str], content: str, summary: str, status: str | None = None
-) -> dict[str, str]:
+    fields: dict[str, str | list[str]],
+    content: str,
+    summary: str,
+    status: str | None = None,
+) -> dict[str, str | list[str]]:
     """Keep every admin field as-is, overriding only content and summary.
 
     `status` is only overridden when the caller explicitly asks to publish, so a
@@ -244,6 +259,19 @@ def build_form_payload(
     if status:
         payload["status"] = status
     return payload
+
+
+def extract_form_errors(page_html: str) -> list[str]:
+    """Collect validation messages Django re-renders on a rejected admin form."""
+    messages: list[str] = []
+    for block in re.findall(
+        r"<ul[^>]*class=\"[^\"]*errorlist[^\"]*\"[^>]*>(.*?)</ul>", page_html, re.I | re.S
+    ):
+        for item in re.findall(r"<li>(.*?)</li>", block, re.I | re.S):
+            text = html.unescape(re.sub(r"<[^>]+>", "", item)).strip()
+            if text:
+                messages.append(text)
+    return messages
 
 
 # --------------------------------------------------------------------------- #
@@ -507,8 +535,8 @@ class AdminSession:
         with self.opener.open(urllib.request.Request(url, headers={"Referer": self.base + "/"})) as resp:
             return resp.read().decode("utf-8")
 
-    def _post(self, url: str, data: dict[str, str]) -> str:
-        body = urllib.parse.urlencode(data).encode()
+    def _post(self, url: str, data: dict[str, str | list[str]]) -> str:
+        body = urllib.parse.urlencode(data, doseq=True).encode()
         request = urllib.request.Request(
             url,
             data=body,
@@ -555,7 +583,10 @@ class AdminSession:
         payload = build_form_payload(fields, content, summary, status)
         payload["csrfmiddlewaretoken"] = token
         payload["_save"] = "保存"
-        self._post(url, payload)
+        saved = self._post(url, payload)
+        errors = extract_form_errors(saved)
+        if errors:
+            raise RuntimeError("Article save rejected: " + "; ".join(errors))
 
 
 def verify_public(

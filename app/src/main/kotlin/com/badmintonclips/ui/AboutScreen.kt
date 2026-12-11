@@ -30,7 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** 公开源代码地址；仓库迁移时只需改这一处（README 与 release_config 同步更新）。 */
-const val SOURCE_URL = "https://github.com/freerain/badminton-highlights"
+const val SOURCE_URL = "https://github.com/freerain2017/badminton-highlights"
 
 private const val AGPL_ASSET = "licenses/AGPL-3.0.txt"
 private const val THIRD_PARTY_ASSET = "licenses/THIRD_PARTY_NOTICES.txt"

@@ -14,7 +14,12 @@ min_android: "7.0"
 size_text: 35 MB
 
 # AGPL-3.0: source repository shown on the download page and in the app.
-source_url: https://github.com/freerain/badminton-highlights
+source_url: https://github.com/freerain2017/badminton-highlights
+
+# GitHub Release backup channel for the APK and the source archive.
+# Token comes from the environment; --skip-github disables this step.
+github_repo: freerain2017/badminton-highlights
+github_token: ${GITHUB_TOKEN}
 
 ssh_user: ubuntu
 ssh_host: www.freerain.cloud

@@ -11,10 +11,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from release_publish import (  # noqa: E402
     DOWNLOAD_END,
     DOWNLOAD_START,
-    build_download_markdown,
     append_download_note,
+    build_download_markdown,
     build_form_payload,
+    build_github_release_payload,
+    config_value,
     extract_article_fields,
+    github_asset_url,
+    github_release_tag,
+    github_upload_url,
     parse_config,
     replace_download_section,
     sha256_file,
@@ -99,12 +104,12 @@ class ReplaceDownloadSectionTest(unittest.TestCase):
     def test_build_markdown_contains_required_facts(self):
         md = build_download_markdown(
             "v0.1.0", "7.0", "62 MB", "https://x/app.apk", "deadbeef",
-            source_url="https://github.com/freerain/badminton-highlights",
+            source_url="https://github.com/freerain2017/badminton-highlights",
             source_archive_url="https://x/badminton-highlights-v0.1.0-src.tar.gz",
         )
         for token in ("v0.1.0", "Android 7.0", "62 MB", "https://x/app.apk", "deadbeef"):
             self.assertIn(token, md)
-        self.assertIn("[GitHub 仓库](https://github.com/freerain/badminton-highlights)", md)
+        self.assertIn("[GitHub 仓库](https://github.com/freerain2017/badminton-highlights)", md)
         self.assertIn("[源码包](https://x/badminton-highlights-v0.1.0-src.tar.gz)", md)
         self.assertIn("AGPL-3.0", md)
         self.assertEqual(md.count("源代码"), 1)
@@ -112,12 +117,12 @@ class ReplaceDownloadSectionTest(unittest.TestCase):
     def test_source_links_survive_section_replacement(self):
         first = build_download_markdown(
             "v0.1.0", "7.0", "62 MB", "u1", "h1",
-            source_url="https://github.com/freerain/badminton-highlights",
+            source_url="https://github.com/freerain2017/badminton-highlights",
             source_archive_url="https://x/v0.1.0-src.tar.gz",
         )
         second = build_download_markdown(
             "v0.1.1", "7.0", "35 MB", "u2", "h2",
-            source_url="https://github.com/freerain/badminton-highlights",
+            source_url="https://github.com/freerain2017/badminton-highlights",
             source_archive_url="https://x/v0.1.1-src.tar.gz",
         )
         updated = replace_download_section(
@@ -136,6 +141,42 @@ class SourceArchiveNameTest(unittest.TestCase):
             source_archive_name("v0.1.1"),
             "badminton-highlights-v0.1.1-src.tar.gz",
         )
+
+
+class ConfigValueTest(unittest.TestCase):
+    def test_unexpanded_placeholder_is_treated_as_unset(self):
+        cfg = {"github_token": "${GITHUB_TOKEN}", "github_repo": "owner/repo"}
+        self.assertEqual(config_value(cfg, "github_token"), "")
+        self.assertEqual(config_value(cfg, "github_repo"), "owner/repo")
+        self.assertEqual(config_value(cfg, "missing"), "")
+
+
+class GitHubReleaseTest(unittest.TestCase):
+    def test_tag_is_normalized(self):
+        self.assertEqual(github_release_tag("0.1.1"), "v0.1.1")
+        self.assertEqual(github_release_tag("v0.1.1"), "v0.1.1")
+
+    def test_asset_url_points_at_the_tag(self):
+        self.assertEqual(
+            github_asset_url("owner/repo", "v0.1.1", "app.apk"),
+            "https://github.com/owner/repo/releases/download/v0.1.1/app.apk",
+        )
+
+    def test_upload_url_template_is_replaced_with_asset_name(self):
+        self.assertEqual(
+            github_upload_url(
+                "https://uploads.github.com/repos/o/r/releases/1/assets{?name,label}",
+                "a b.apk",
+            ),
+            "https://uploads.github.com/repos/o/r/releases/1/assets?name=a%20b.apk",
+        )
+
+    def test_payload_carries_tag_and_agpl_offer(self):
+        payload = build_github_release_payload("v0.1.2", "v0.1.2", "https://github.com/o/r")
+        self.assertEqual(payload["tag_name"], "v0.1.2")
+        self.assertFalse(payload["draft"])
+        self.assertIn("AGPL-3.0", payload["body"])
+        self.assertIn("https://github.com/o/r/tree/v0.1.2", payload["body"])
 
 
 class ParseConfigTest(unittest.TestCase):

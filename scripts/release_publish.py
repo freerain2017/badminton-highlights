@@ -3,11 +3,14 @@
 
 Designed to be idempotent: re-running replaces the managed download section and
 keeps all human-written article text, form fields, tags and publish time intact.
+When `github_repo` and `github_token` are configured, the APK and the
+corresponding-source archive are also published to a GitHub Release.
 
 Usage:
     python3 scripts/release_publish.py --dry-run
     FREERAIN_ADMIN_PASSWORD=xxx python3 scripts/release_publish.py
     python3 scripts/release_publish.py --skip-build --skip-upload   # blog only
+    python3 scripts/release_publish.py --skip-github                # no GitHub Release
 
 Config: scripts/release_config.yaml (simple `key: value`; ${ENV} is expanded).
 Secrets must come from environment variables, never from the tracked file.
@@ -19,6 +22,7 @@ import argparse
 import hashlib
 import html
 import http.cookiejar
+import json
 import os
 import re
 import subprocess
@@ -52,6 +56,12 @@ def parse_config(text: str) -> dict[str, str]:
         value = value.strip().strip('"').strip("'")
         result[key.strip()] = os.path.expandvars(value)
     return result
+
+
+def config_value(cfg: dict[str, str], key: str) -> str:
+    """Read a config value, treating an unexpanded `${ENV_VAR}` as unset."""
+    value = cfg.get(key, "").strip()
+    return "" if value.startswith("${") and value.endswith("}") else value
 
 
 def sha256_file(path: str | Path) -> str:
@@ -111,6 +121,37 @@ def build_download_markdown(
 def source_archive_name(version: str) -> str:
     """Name of the corresponding-source archive published next to the APK."""
     return f"badminton-highlights-{version}-src.tar.gz"
+
+
+def github_release_tag(version: str) -> str:
+    """Normalize the config version label into a git tag name (`0.1.1` -> `v0.1.1`)."""
+    version = version.strip()
+    return version if version.startswith("v") else f"v{version}"
+
+
+def build_github_release_payload(tag: str, version: str, source_url: str) -> dict[str, object]:
+    """Release body doubles as the AGPL offer for the binaries attached to it."""
+    return {
+        "tag_name": tag,
+        "name": f"BadmintonClips {version}",
+        "body": (
+            f"离线安卓羽毛球自动剪辑 App {version}。\n\n"
+            f"- 许可证：GNU AGPL-3.0，对应源码：{source_url}/tree/{tag}\n"
+            "- 资产：签名 APK 与同版本对应源码包 `badminton-highlights-<version>-src.tar.gz`\n"
+        ),
+        "draft": False,
+        "prerelease": False,
+    }
+
+
+def github_asset_url(repo: str, tag: str, asset_name: str) -> str:
+    """Public download URL of an uploaded release asset."""
+    return f"https://github.com/{repo}/releases/download/{tag}/{asset_name}"
+
+
+def github_upload_url(upload_url: str, asset_name: str) -> str:
+    """Turn the templated `upload_url` returned by the API into a concrete one."""
+    return upload_url.split("{", 1)[0] + "?name=" + urllib.parse.quote(asset_name)
 
 
 def _strip_legacy_section(content: str) -> str:
@@ -351,6 +392,98 @@ def upload_source_archive(cfg: dict[str, str], archive: Path, dry_run: bool) -> 
     return url
 
 
+GITHUB_API = "https://api.github.com"
+
+
+def _github_request(
+    method: str,
+    url: str,
+    token: str,
+    payload: dict[str, object] | None = None,
+    body: bytes | None = None,
+    content_type: str = "application/vnd.github+json",
+) -> tuple[int, dict]:
+    """Call the GitHub REST API and return (status, decoded JSON).
+
+    HTTP errors are returned instead of raised so callers can branch on 404/422.
+    """
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "badminton-highlights-release",
+    }
+    data = body
+    if payload is not None:
+        data = json.dumps(payload).encode("utf-8")
+    request = urllib.request.Request(url, data=data, headers=headers, method=method)
+    request.add_header("Content-Type", content_type)
+    try:
+        with urllib.request.urlopen(request, timeout=120) as resp:
+            raw = resp.read()
+            return resp.status, json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as exc:
+        raw = exc.read()
+        try:
+            parsed = json.loads(raw) if raw else {}
+        except json.JSONDecodeError:
+            parsed = {"message": raw.decode("utf-8", "replace")}
+        return exc.code, parsed
+
+
+def ensure_github_release(cfg: dict[str, str], tag: str, dry_run: bool) -> dict:
+    """Create the release for `tag`, or reuse the existing one (idempotent)."""
+    repo = cfg["github_repo"]
+    if dry_run:
+        print(f"[dry-run] create or reuse GitHub release {repo}@{tag}")
+        return {"upload_url": f"{GITHUB_API}/repos/{repo}/releases/0/assets{{?name,label}}", "assets": []}
+    token = cfg["github_token"]
+    status, release = _github_request(
+        "GET", f"{GITHUB_API}/repos/{repo}/releases/tags/{tag}", token
+    )
+    if status == 200:
+        print(f"[info] reusing existing GitHub release {tag}")
+        return release
+    if status != 404:
+        raise RuntimeError(f"GitHub release lookup failed ({status}): {release}")
+    payload = build_github_release_payload(tag, cfg["version"], cfg["source_url"])
+    status, release = _github_request(
+        "POST", f"{GITHUB_API}/repos/{repo}/releases", token, payload=payload
+    )
+    if status not in (200, 201):
+        raise RuntimeError(f"GitHub release creation failed ({status}): {release}")
+    return release
+
+
+def upload_github_asset(
+    cfg: dict[str, str], release: dict, asset: Path, tag: str, dry_run: bool
+) -> str:
+    """Attach a file to the release, replacing a same-named asset from an earlier run."""
+    repo = cfg["github_repo"]
+    url = github_asset_url(repo, tag, asset.name)
+    if dry_run:
+        print(f"[dry-run] upload GitHub release asset {asset.name} -> {url}")
+        return url
+    token = cfg["github_token"]
+    for existing in release.get("assets", []):
+        if existing.get("name") == asset.name:
+            status, result = _github_request(
+                "DELETE", f"{GITHUB_API}/repos/{repo}/releases/assets/{existing['id']}", token
+            )
+            if status not in (200, 204):
+                raise RuntimeError(f"GitHub asset deletion failed ({status}): {result}")
+    status, result = _github_request(
+        "POST",
+        github_upload_url(release["upload_url"], asset.name),
+        token,
+        body=asset.read_bytes(),
+        content_type="application/octet-stream",
+    )
+    if status not in (200, 201):
+        raise RuntimeError(f"GitHub asset upload failed ({status}): {result}")
+    return url
+
+
 class AdminSession:
     """Minimal Django admin client with CSRF + HTTPS Referer/Origin handling."""
 
@@ -455,6 +588,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skip-build", action="store_true")
     parser.add_argument("--skip-upload", action="store_true")
     parser.add_argument("--skip-blog", action="store_true")
+    parser.add_argument("--skip-github", action="store_true", help="do not publish a GitHub Release")
     parser.add_argument("--version", help="override version label in config")
     args = parser.parse_args(argv)
 
@@ -499,6 +633,21 @@ def main(argv: list[str] | None = None) -> int:
     else:
         source_archive_url = upload_source_archive(cfg, source_archive, args.dry_run)
 
+    # 备份分发通道：同样的 APK 与源码包也挂到 GitHub Release。
+    github_urls: list[str] = []
+    github_repo = config_value(cfg, "github_repo")
+    if github_repo and not args.skip_github:
+        github_token = config_value(cfg, "github_token")
+        if not github_token:
+            print("[warn] github_repo is set but github_token is empty; skipping GitHub Release")
+        else:
+            tag = github_release_tag(cfg["version"])
+            release = ensure_github_release(cfg, tag, args.dry_run)
+            github_urls.append(upload_github_asset(cfg, release, apk, tag, args.dry_run))
+            github_urls.append(
+                upload_github_asset(cfg, release, source_archive, tag, args.dry_run)
+            )
+
     section = build_download_markdown(
         cfg["version"],
         cfg["min_android"],
@@ -534,6 +683,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"[ok] APK: {apk} | sha256={sha256}")
     print(f"[ok] download: {download_url}")
     print(f"[ok] source: {source_archive} -> {source_archive_url}")
+    for url in github_urls:
+        print(f"[ok] github asset: {url}")
     return 0
 
 

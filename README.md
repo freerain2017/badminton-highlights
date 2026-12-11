@@ -4,7 +4,7 @@
 Media3 导出，视频不离开手机。支持单打/双打模型、长视频分块处理、中断续跑与
 失败原因展示。
 
-> **License: AGPL-3.0** · 源码：<https://github.com/freerain/badminton-highlights>
+> **License: AGPL-3.0** · 源码：<https://github.com/freerain2017/badminton-highlights>
 
 ## 功能
 
@@ -18,7 +18,8 @@ Media3 导出，视频不离开手机。支持单打/双打模型、长视频分
 
 每个发布版本都提供对应源码：
 
-- GitHub 仓库：<https://github.com/freerain/badminton-highlights>
+- GitHub 仓库：<https://github.com/freerain2017/badminton-highlights>
+- GitHub Release：与 tag 同名，附签名 APK 与对应源码包
 - 发布 tag：`v0.1.0`（首次公开分发版本）、`v0.1.1`（AGPL 合规版本）
 - 源码包：与 APK 同一下载区块提供 `badminton-highlights-<version>-src.tar.gz`
 

@@ -428,7 +428,7 @@ scripts/                 # 发布流水线（构建→签名→上传→博客�
 ├── release_publish.py
 ├── release_config.yaml          # 本地配置（不入库）
 ├── release_config.example.yaml  # 配置模板
-└── test_release_publish.py      # 发布脚本单测（9 例）
+└── test_release_publish.py      # 发布脚本单测（16 例）
 ```
 
 主要依赖：
@@ -552,7 +552,7 @@ implementation("androidx.activity:activity-compose:1.x")
 
 ### 12.1 一键发布脚本
 
-`scripts/release_publish.py` 串起「构建 → 签名校验 → 上传 APK → 上传源码包 → 博客更新 → 公开核验」，设计目标是**幂等**：重复运行只替换受控区块，不叠加内容、不覆盖人工撰写的正文。
+`scripts/release_publish.py` 串起「构建 → 签名校验 → 上传 APK → 上传源码包 → GitHub Release → 博客更新 → 公开核验」，设计目标是**幂等**：重复运行只替换受控区块，不叠加内容、不覆盖人工撰写的正文。
 
 | 阶段 | 做法 | 失败即中断的校验 |
 |---|---|---|
@@ -560,10 +560,11 @@ implementation("androidx.activity:activity-compose:1.x")
 | 签名 | `apksigner verify --print-certs`，要求 v2 scheme | `Verifies` + `Verified using v2 scheme` 必须出现 |
 | 上传 | `ssh mkdir -p` → `scp` → 远端 `sha256sum` | 本地/远端 SHA-256 必须一致 |
 | 源码 | 工作区必须干净；`git archive --format=tar.gz HEAD` 生成 `badminton-highlights-<version>-src.tar.gz` → 与 APK 同目录 `scp` → 远端 `sha256sum` | 工作区无未提交变更；本地/远端 SHA-256 一致 |
+| GitHub Release | 按 `version` 归一化出 tag（`0.1.1` → `v0.1.1`）；`GET /releases/tags/<tag>` 命中则复用，否则创建；同名资产先删后传，APK 与源码包上传到 `uploads.github.com` | release 查询/创建成功；资产上传返回 200/201 |
 | 文章 | Django admin 登录（CookieJar + CSRF + Referer/Origin）→ 读取原表单 → 替换下载区块（含源码仓库、源码包、AGPL 声明）→ POST 保存 | 登录成功、CSRF 存在、字段齐全 |
 | 核验 | 公开页含下载链接、SHA-256、源码链接与 AGPL 声明；下载 URL 发 Range 请求返回 APK 魔数 `PK`；源码包 Range 返回 gzip 魔数 `\x1f\x8b`；GitHub 仓库返回 200 | 公开页 200、Range 200/206、源码仓库可访问 |
 
-配置在 `scripts/release_config.yaml`（复制自 `release_config.example.yaml`），密码通过 `${FREERAIN_ADMIN_PASSWORD}` 从环境变量注入，**不得写入入库文件**；`source_url` 为必填项，缺失时脚本直接报错。keystore（`*.jks`）与 `app/local.properties` 均已在 `.gitignore` 中排除。
+配置在 `scripts/release_config.yaml`（复制自 `release_config.example.yaml`），密码通过 `${FREERAIN_ADMIN_PASSWORD}` 从环境变量注入，**不得写入入库文件**；`source_url` 为必填项，缺失时脚本直接报错。GitHub Release 通道由 `github_repo` + `github_token`（`${GITHUB_TOKEN}`）启用，token 缺失时只告警并跳过，SSH 分发仍照常执行。keystore（`*.jks`）与 `app/local.properties` 均已在 `.gitignore` 中排除。
 
 **用法**
 
@@ -573,18 +574,19 @@ python3 scripts/release_publish.py --dry-run                     # 预演，不�
 python3 scripts/release_publish.py --skip-build                  # 复用现有 APK
 python3 scripts/release_publish.py --skip-build --skip-upload    # 仅更新文章
 python3 scripts/release_publish.py --offline                     # Gradle 离线模式
+python3 scripts/release_publish.py --skip-github                 # 不上传 GitHub Release
 ```
 
 **幂等机制**：正文下载区块用 `<!-- AUTOCLIP_DOWNLOAD_START/END -->` 包裹；若博客渲染器剥离 HTML 注释（实测 freerain.cloud 会剥离），回退到按 `## 下载安装` 标题切割替换。摘要的「文末可下载 APK 安装包。」最多追加一次。已验证连续两次运行后标题/SHA/链接各仅 1 处。
 
-**测试**：`python3 -m unittest discover -s scripts -p "test_*.py"`，覆盖区块注入/替换/幂等、表单字段提取、payload 覆盖、配置解析、SHA-256、摘要幂等，共 9 例。发布脚本同样遵循 TDD：测试先行。
+**测试**：`python3 -m unittest discover -s scripts -p "test_*.py"`，覆盖区块注入/替换/幂等、表单字段提取、payload 覆盖、配置解析、SHA-256、摘要幂等、tag 归一化、Release 资产 URL 与上传 URL 模板、`${ENV}` 占位符判定，共 16 例。发布脚本同样遵循 TDD：测试先行。
 
 ### 12.2 当前发布物
 
 - 版本：`v0.1.1`，`versionCode=2`，`minSdk=24`（Android 7.0+），ABI `arm64-v8a` / `x86_64`。
 - APK：`badminton-highlights-release.apk`，约 35 MB，自签名（RSA 2048，v2 scheme）。
 - 托管：`https://www.freerain.cloud/media/downloads/badminton-highlights-release.apk`（nginx `location /media/`，`application/octet-stream`，支持 Range）。
-- 源码：GitHub `https://github.com/freerain/badminton-highlights`（tag `v0.1.0` / `v0.1.1`）；同一下载目录提供 `badminton-highlights-v0.1.1-src.tar.gz`。
+- 源码：GitHub `https://github.com/freerain2017/badminton-highlights`（tag `v0.1.0` / `v0.1.1`）；同一下载目录提供 `badminton-highlights-v0.1.1-src.tar.gz`；GitHub Release 同名 tag 附 APK 与源码包。
 - 对外文章：
   - 功能卖点版：https://www.freerain.cloud/article/badminton-offline-auto-clip/ （含下载区块）
   - 场景叙事版：https://www.freerain.cloud/article/badminton-clip-story-from-court/
@@ -595,7 +597,7 @@ python3 scripts/release_publish.py --offline                     # Gradle 离线
 
 - 根目录 `LICENSE`（AGPL-3.0 全文）、`NOTICE`（版权、修改声明、第三方组件、无担保声明）与 `README.md`。
 - App 内「关于 → 开源许可」展示版权、修改声明、无担保声明、许可证全文与源码地址；APK 内置 `assets/licenses/` 下的 AGPL、Apache-2.0、ncnn 与第三方声明。
-- 每个发行版本都有对应源码：GitHub tag + 与 APK 同一下载区块的源码包，满足 AGPL §6(d) 的「同地提供」。
+- 每个发行版本都有对应源码：GitHub tag + 与 APK 同一下载区块的源码包 + GitHub Release 同名 tag 的资产，满足 AGPL §6(d) 的「同地提供」。
 - 已分发的 `v0.1.0` 通过 tag `v0.1.0` 提供对应源码；`v0.1.1` 为带许可声明与源码链接的合规重发版本。
 - App 未申请 `INTERNET` 权限，无网络服务端，AGPL §13 不适用。
 - 发布脚本在上传源码包失败时会直接中断，不允许「只发 APK 不发源码」。

@@ -158,14 +158,16 @@ class ConfigValueTest(unittest.TestCase):
 
 class SignatureSchemeTest(unittest.TestCase):
     def test_release_output_with_all_schemes_is_accepted(self):
-        output = "\n".join(("Verifies",) + REQUIRED_SIGNATURE_SCHEMES)
+        output = "\n".join(["Verifies", *REQUIRED_SIGNATURE_SCHEMES.values()])
         self.assertEqual(missing_signature_schemes(output), [])
 
     def test_v2_only_apk_reports_v3_missing(self):
-        output = "\n".join(("Verifies", REQUIRED_SIGNATURE_SCHEMES[0]))
-        missing = missing_signature_schemes(output)
-        self.assertEqual(len(missing), 1)
-        self.assertIn("v3", missing[0])
+        output = "\n".join(["Verifies", REQUIRED_SIGNATURE_SCHEMES["v2"]])
+        self.assertEqual(missing_signature_schemes(output), ["v3"])
+
+    def test_non_verbose_output_reports_every_scheme(self):
+        """apksigner without --verbose only prints `Verifies`, so schemes look absent."""
+        self.assertEqual(missing_signature_schemes("Verifies\n"), ["v2", "v3"])
 
 
 class GitHubReleaseTest(unittest.TestCase):

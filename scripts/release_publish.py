@@ -65,17 +65,17 @@ def config_value(cfg: dict[str, str], key: str) -> str:
     return "" if value.startswith("${") and value.endswith("}") else value
 
 
-REQUIRED_SIGNATURE_SCHEMES = (
+REQUIRED_SIGNATURE_SCHEMES = {
     # AGP 8.x 在 minSdk >= 24 时不会输出 v1（JAR）签名，Android 7.0+ 全部走 v2 校验，
     # 因此发布产物只强制校验 v2 + v3；v3 为后续密钥轮换保留能力。
-    "Verified using v2 scheme (APK Signature Scheme v2): true",
-    "Verified using v3 scheme (APK Signature Scheme v3): true",
-)
+    "v2": "Verified using v2 scheme (APK Signature Scheme v2): true",
+    "v3": "Verified using v3 scheme (APK Signature Scheme v3): true",
+}
 
 
 def missing_signature_schemes(apksigner_output: str) -> list[str]:
-    """Return the scheme lines the release APK must have but did not report."""
-    return [line for line in REQUIRED_SIGNATURE_SCHEMES if line not in apksigner_output]
+    """Return the scheme names the release APK must have but did not report."""
+    return [name for name, line in REQUIRED_SIGNATURE_SCHEMES.items() if line not in apksigner_output]
 
 
 def sha256_file(path: str | Path) -> str:
@@ -360,12 +360,15 @@ def build_release(cfg: dict[str, str], dry_run: bool, offline: bool) -> tuple[Pa
         return apk, "dry-run"
     if not apk.exists():
         raise RuntimeError(f"APK not found after build: {apk}")
-    result = run([cfg["apksigner"], "verify", "--print-certs", str(apk)], capture=True)
+    result = run(
+        [cfg["apksigner"], "verify", "--verbose", "--print-certs", str(apk)],
+        capture=True,
+    )
     missing = missing_signature_schemes(result.stdout)
     if "Verifies" not in result.stdout or missing:
         raise RuntimeError(
             "APK signature verification failed; missing schemes: "
-            + ", ".join(missing)
+            + (", ".join(missing) or "none")
             + "\n"
             + result.stdout
             + result.stderr

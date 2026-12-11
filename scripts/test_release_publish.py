@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from release_publish import (  # noqa: E402
     DOWNLOAD_END,
     DOWNLOAD_START,
+    REQUIRED_SIGNATURE_SCHEMES,
     append_download_note,
     build_download_markdown,
     build_form_payload,
@@ -22,6 +23,7 @@ from release_publish import (  # noqa: E402
     github_asset_url,
     github_release_tag,
     github_upload_url,
+    missing_signature_schemes,
     parse_config,
     replace_download_section,
     sha256_file,
@@ -115,6 +117,7 @@ class ReplaceDownloadSectionTest(unittest.TestCase):
         self.assertIn("[源码包](https://x/badminton-highlights-v0.1.0-src.tar.gz)", md)
         self.assertIn("AGPL-3.0", md)
         self.assertEqual(md.count("源代码"), 1)
+        self.assertIn("签名冲突", md)
 
     def test_source_links_survive_section_replacement(self):
         first = build_download_markdown(
@@ -151,6 +154,18 @@ class ConfigValueTest(unittest.TestCase):
         self.assertEqual(config_value(cfg, "github_token"), "")
         self.assertEqual(config_value(cfg, "github_repo"), "owner/repo")
         self.assertEqual(config_value(cfg, "missing"), "")
+
+
+class SignatureSchemeTest(unittest.TestCase):
+    def test_release_output_with_all_schemes_is_accepted(self):
+        output = "\n".join(("Verifies",) + REQUIRED_SIGNATURE_SCHEMES)
+        self.assertEqual(missing_signature_schemes(output), [])
+
+    def test_v2_only_apk_reports_v3_missing(self):
+        output = "\n".join(("Verifies", REQUIRED_SIGNATURE_SCHEMES[0]))
+        missing = missing_signature_schemes(output)
+        self.assertEqual(len(missing), 1)
+        self.assertIn("v3", missing[0])
 
 
 class GitHubReleaseTest(unittest.TestCase):

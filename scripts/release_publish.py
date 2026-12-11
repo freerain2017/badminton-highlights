@@ -65,6 +65,19 @@ def config_value(cfg: dict[str, str], key: str) -> str:
     return "" if value.startswith("${") and value.endswith("}") else value
 
 
+REQUIRED_SIGNATURE_SCHEMES = (
+    # AGP 8.x 在 minSdk >= 24 时不会输出 v1（JAR）签名，Android 7.0+ 全部走 v2 校验，
+    # 因此发布产物只强制校验 v2 + v3；v3 为后续密钥轮换保留能力。
+    "Verified using v2 scheme (APK Signature Scheme v2): true",
+    "Verified using v3 scheme (APK Signature Scheme v3): true",
+)
+
+
+def missing_signature_schemes(apksigner_output: str) -> list[str]:
+    """Return the scheme lines the release APK must have but did not report."""
+    return [line for line in REQUIRED_SIGNATURE_SCHEMES if line not in apksigner_output]
+
+
 def sha256_file(path: str | Path) -> str:
     digest = hashlib.sha256()
     with open(path, "rb") as fh:
@@ -98,7 +111,8 @@ def build_download_markdown(
         "",
         f"[⬇ 下载 APK 安装包]({url})",
         "",
-        "首次安装需在系统设置中允许「安装未知来源应用」。应用完全离线运行，"
+        "首次安装需在系统设置中允许「安装未知来源应用」。若覆盖安装提示签名冲突，"
+        "请先卸载旧版本再安装（本地历史记录会清空）。应用完全离线运行，"
         "无需联网、无需注册账号，视频不会离开手机。",
         "",
         f"- SHA-256：`{sha256}`",
@@ -301,24 +315,25 @@ def build_release(cfg: dict[str, str], dry_run: bool, offline: bool) -> tuple[Pa
     app_dir = Path(cfg["app_dir"])
     init = Path(cfg.get("signing_init", str(Path(__file__).resolve().parent / "_signing.init.gradle")))
     init.write_text(
-        "allprojects {\n"
-        "    afterEvaluate { p ->\n"
-        "        if (p.plugins.hasPlugin('com.android.application')) {\n"
-        "            def props = new Properties()\n"
-        "            def lp = new File(p.projectDir, 'local.properties')\n"
-        "            if (lp.exists()) { lp.withInputStream { props.load(it) } }\n"
-        "            def ks = props.getProperty('release.keystore')\n"
-        "            if (ks) {\n"
-        "                p.android.signingConfigs {\n"
-        "                    release {\n"
-        "                        storeFile p.file(ks)\n"
-        "                        storePassword props.getProperty('release.storePassword')\n"
-        "                        keyAlias props.getProperty('release.keyAlias')\n"
-        "                        keyPassword props.getProperty('release.keyPassword')\n"
-        "                    }\n"
+        "allprojects { p ->\n"
+        "    // 在 AGP 创建 variant 之前配置签名，afterEvaluate 阶段再设置 v1 已不生效。\n"
+        "    p.plugins.withId('com.android.application') {\n"
+        "        def props = new Properties()\n"
+        "        def lp = new File(p.projectDir, 'local.properties')\n"
+        "        if (lp.exists()) { lp.withInputStream { props.load(it) } }\n"
+        "        def ks = props.getProperty('release.keystore')\n"
+        "        if (ks) {\n"
+        "            p.android.signingConfigs {\n"
+        "                release {\n"
+        "                    storeFile p.file(ks)\n"
+        "                    storePassword props.getProperty('release.storePassword')\n"
+        "                    keyAlias props.getProperty('release.keyAlias')\n"
+        "                    keyPassword props.getProperty('release.keyPassword')\n"
+        "                    // AGP 8.x 在 minSdk >= 24 时不输出 v1；显式开 v3 以支持后续密钥轮换。\n"
+        "                    enableV3Signing = true\n"
         "                }\n"
-        "                p.android.buildTypes.release.signingConfig = p.android.signingConfigs.release\n"
         "            }\n"
+        "            p.android.buildTypes.release.signingConfig = p.android.signingConfigs.release\n"
         "        }\n"
         "    }\n"
         "}\n",
@@ -346,8 +361,15 @@ def build_release(cfg: dict[str, str], dry_run: bool, offline: bool) -> tuple[Pa
     if not apk.exists():
         raise RuntimeError(f"APK not found after build: {apk}")
     result = run([cfg["apksigner"], "verify", "--print-certs", str(apk)], capture=True)
-    if "Verifies" not in result.stdout or "Verified using v2 scheme" not in result.stdout:
-        raise RuntimeError("APK signature verification failed:\n" + result.stdout + result.stderr)
+    missing = missing_signature_schemes(result.stdout)
+    if "Verifies" not in result.stdout or missing:
+        raise RuntimeError(
+            "APK signature verification failed; missing schemes: "
+            + ", ".join(missing)
+            + "\n"
+            + result.stdout
+            + result.stderr
+        )
     return apk, sha256_file(apk)
 
 

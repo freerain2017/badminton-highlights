@@ -557,7 +557,7 @@ implementation("androidx.activity:activity-compose:1.x")
 | 阶段 | 做法 | 失败即中断的校验 |
 |---|---|---|
 | 构建 | `gradle -p app assembleRelease -I <signing-init> --no-daemon`，签名配置由临时 init script 从 `app/local.properties` 读取（不改动受版本控制的 `build.gradle.kts`） | 产物存在 |
-| 签名 | `apksigner verify --print-certs`，要求 v2 scheme | `Verifies` + `Verified using v2 scheme` 必须出现 |
+| 签名 | `apksigner verify --print-certs`，要求 v2 与 v3 均为 true（AGP 8 在 minSdk 24 下不输出 v1，Android 7.0+ 一律走 v2 校验） | `Verifies` + v2 + v3 必须出现 |
 | 上传 | `ssh mkdir -p` → `scp` → 远端 `sha256sum` | 本地/远端 SHA-256 必须一致 |
 | 源码 | 工作区必须干净；`git archive --format=tar.gz HEAD` 生成 `badminton-highlights-<version>-src.tar.gz` → 与 APK 同目录 `scp` → 远端 `sha256sum` | 工作区无未提交变更；本地/远端 SHA-256 一致 |
 | GitHub Release | 按 `version` 归一化出 tag（`0.1.1` → `v0.1.1`）；`GET /releases/tags/<tag>` 命中则复用，否则创建；同名资产先删后传，APK 与源码包上传到 `uploads.github.com` | release 查询/创建成功；资产上传返回 200/201 |
@@ -585,7 +585,8 @@ python3 scripts/release_publish.py --skip-build --publish        # 同时把草�
 ### 12.2 当前发布物
 
 - 版本：`v0.1.1`，`versionCode=2`，`minSdk=24`（Android 7.0+），ABI `arm64-v8a` / `x86_64`。
-- APK：`badminton-highlights-release.apk`，约 35 MB，自签名（RSA 2048，v2 scheme）。
+- APK：`badminton-highlights-release.apk`，约 35 MB，自签名（RSA 2048，v2 + v3，证书有效期至 2054 年）。
+- 签名密钥：`.tools/badminton-release.jks`（不在版本控制内），必须离线备份；丢失后已安装用户无法升级，只能卸载重装。
 - 托管：`https://www.freerain.cloud/media/downloads/badminton-highlights-release.apk`（nginx `location /media/`，`application/octet-stream`，支持 Range）。
 - 源码：GitHub `https://github.com/freerain2017/badminton-highlights`（tag `v0.1.0` / `v0.1.1`）；同一下载目录提供 `badminton-highlights-v0.1.1-src.tar.gz`；GitHub Release 同名 tag 附 APK 与源码包。
 - 对外文章：

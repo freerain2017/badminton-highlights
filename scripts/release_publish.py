@@ -10,6 +10,7 @@ Usage:
     python3 scripts/release_publish.py --dry-run
     FREERAIN_ADMIN_PASSWORD=xxx python3 scripts/release_publish.py
     python3 scripts/release_publish.py --skip-build --skip-upload   # blog only
+    python3 scripts/release_publish.py --skip-build --publish       # publish the article
     python3 scripts/release_publish.py --skip-github                # no GitHub Release
 
 Config: scripts/release_config.yaml (simple `key: value`; ${ENV} is expanded).
@@ -225,9 +226,13 @@ def extract_article_fields(page_html: str) -> dict[str, str]:
 
 
 def build_form_payload(
-    fields: dict[str, str], content: str, summary: str
+    fields: dict[str, str], content: str, summary: str, status: str | None = None
 ) -> dict[str, str]:
-    """Keep every admin field as-is, overriding only content and summary."""
+    """Keep every admin field as-is, overriding only content and summary.
+
+    `status` is only overridden when the caller explicitly asks to publish, so a
+    draft article is never published by accident.
+    """
     ignored = {"_save", "_addanother", "_continue", "is_top"}
     payload = {
         key: value
@@ -236,6 +241,8 @@ def build_form_payload(
     }
     payload["content"] = content
     payload["summary"] = summary
+    if status:
+        payload["status"] = status
     return payload
 
 
@@ -532,14 +539,20 @@ class AdminSession:
         if "登录" in page and 'name="username"' in page:
             raise RuntimeError("Admin login failed (check credentials)")
 
-    def update_article(self, cfg: dict[str, str], content: str, summary: str) -> None:
+    def update_article(
+        self,
+        cfg: dict[str, str],
+        content: str,
+        summary: str,
+        status: str | None = None,
+    ) -> None:
         url = f"{self.base}/admin/blog/article/{cfg['article_id']}/change/"
         page = self._get(url)
         fields = extract_article_fields(page)
         token = fields.get("csrfmiddlewaretoken")
         if not token:
             raise RuntimeError("CSRF token not found on article edit page")
-        payload = build_form_payload(fields, content, summary)
+        payload = build_form_payload(fields, content, summary, status)
         payload["csrfmiddlewaretoken"] = token
         payload["_save"] = "保存"
         self._post(url, payload)
@@ -589,6 +602,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skip-upload", action="store_true")
     parser.add_argument("--skip-blog", action="store_true")
     parser.add_argument("--skip-github", action="store_true", help="do not publish a GitHub Release")
+    parser.add_argument("--publish", action="store_true", help="set the article status to published")
     parser.add_argument("--version", help="override version label in config")
     args = parser.parse_args(argv)
 
@@ -670,7 +684,9 @@ def main(argv: list[str] | None = None) -> int:
             fields = extract_article_fields(page)
             new_content = replace_download_section(fields["content"], section)
             new_summary = append_download_note(fields.get("summary", ""))
-            session.update_article(cfg, new_content, new_summary)
+            session.update_article(
+                cfg, new_content, new_summary, status="published" if args.publish else None
+            )
             verify_public(
                 cfg,
                 download_url,

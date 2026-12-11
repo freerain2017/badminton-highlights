@@ -222,6 +222,13 @@ class ExtractArticleFieldsTest(unittest.TestCase):
         self.assertEqual(payload["status"], "published")
         self.assertNotIn("is_top", payload)
 
+    def test_draft_status_is_kept_unless_publish_requested(self):
+        fields = {"status": "draft", "title": "羽毛球"}
+        self.assertEqual(build_form_payload(fields, "c", "s")["status"], "draft")
+        self.assertEqual(
+            build_form_payload(fields, "c", "s", status="published")["status"], "published"
+        )
+
 
 class SummaryNoteTest(unittest.TestCase):
     def test_note_appended_once(self):
